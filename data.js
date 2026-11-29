@@ -1,4 +1,5 @@
 var OLL_CASE_NUMBERS = [27,26,24,25,23,22,21,1,2,3,4,19,18,17,20,32,43,31,44,36,38,34,46,33,45,51,56,55,52,48,47,50,49,53,54,14,13,16,15,6,5,40,39,7,8,12,11,9,10,37,35,29,30,42,41,28,57];
+var OLL_IMAGE_ROTATIONS = {"25":90,"28":180};
 var MIRRORED_OLL_TARGETS = ["04","54","05","11","10","41","26","08"];
 var MIRRORED_PLL_TARGETS = ["Ab","Ua","Jb","Rb","Nb","Gc","Gd"];
 
@@ -7,7 +8,7 @@ window.CFOP_DATA = {
     ["09","Bốn cạnh vàng · 2 look OLL","(R U R' U) R U2 R'","https://bizweb.dktcdn.net/100/316/286/files/friedrich-oll-09-bab4d724-b36f-4da7-a584-65a6c9ba670e.jpg?v=1586596085641"],
     ["10","Bốn cạnh vàng · 2 look OLL","R' U' R U' R' U2 R","https://bizweb.dktcdn.net/100/316/286/files/friedrich-oll-10-12c0e461-3537-4edf-9dc8-732b6737a693.jpg?v=1586596425280"],
     ["13","Bốn cạnh vàng · 2 look OLL","(r U R' U') (r' F R F')","https://bizweb.dktcdn.net/100/316/286/files/friedrich-oll-13-4666be8d-e13d-4c75-8874-7c5dbcebd01c.jpg?v=1586596758535"],
-    ["14","Bốn cạnh vàng · 2 look OLL","(R' F R B') (R' F' R B)","https://bizweb.dktcdn.net/100/316/286/files/friedrich-oll-14-51566d9d-ddaa-4431-b7d3-4c56b695e0ac.jpg?v=1586596971889"],
+    ["14","Bốn cạnh vàng · 2 look OLL","F' r U R' U' r' F R","https://bizweb.dktcdn.net/100/316/286/files/friedrich-oll-14-51566d9d-ddaa-4431-b7d3-4c56b695e0ac.jpg?v=1586596971889"],
     ["15","Bốn cạnh vàng · 2 look OLL","(R2 D R' U2) (R D' R' U2) R'","https://bizweb.dktcdn.net/100/316/286/files/friedrich-oll-15.jpg?v=1565167943283"],
     ["11","Bốn cạnh vàng · 2 look OLL","R U2 (R2 U' R2 U' R2) U2 R","https://bizweb.dktcdn.net/100/316/286/files/friedrich-oll-11-2b03c6e8-39af-4ecc-8f90-807847038beb.jpg?v=1586597109420"],
     ["12","Bốn cạnh vàng · 2 look OLL","(R U R' U) R U' R' U R U2 R'","https://bizweb.dktcdn.net/100/316/286/files/friedrich-oll-12.jpg?v=1565168245473"],
@@ -59,11 +60,11 @@ window.CFOP_DATA = {
     ["37","Cờ lê","M U' (L' U' L U) (L F' L' F) M'","https://bizweb.dktcdn.net/100/316/286/files/friedrich-oll-37.jpg?v=1565171091286"],
     ["39","Cờ lê","R' U' R U' R' U2 R (F R U R' U' F')","https://bizweb.dktcdn.net/100/316/286/files/friedrich-oll-39-dd633fa6-6908-44cb-82de-12490f07bf3a.jpg?v=1596363655887"],
     ["38","Cờ lê","(R U' R' U2) R U y R U' R' U' F'","https://bizweb.dktcdn.net/100/316/286/files/friedrich-oll-38-376587dc-06bd-40a8-a123-38fe4b692f94.jpg?v=1596363762161"],
-    ["08","4 góc vàng","(r U R' U') r' R U R U' R'","https://bizweb.dktcdn.net/100/316/286/files/friedrich-oll-08-5e8c412e-edf2-448a-ae52-e47f7216020e.jpg?v=1596364194700"],
+    ["08","4 góc vàng","M' U M U2 M' U M","https://bizweb.dktcdn.net/100/316/286/files/friedrich-oll-08-5e8c412e-edf2-448a-ae52-e47f7216020e.jpg?v=1596364194700"],
     ["07","4 góc vàng","(R U R' U') M' (U R U' r')","https://bizweb.dktcdn.net/100/316/286/files/friedrich-oll-07.jpg?v=1565171400358"]
   ].map(function(row, index) {
     var number = String(OLL_CASE_NUMBERS[index]).padStart(2, "0");
-    return {id:"OLL"+number, label:"OLL "+number, sourceKey:"OLL"+row[0], group:row[1], formula:MIRRORED_OLL_TARGETS.indexOf(number) === -1 ? row[2] : "", image:row[3], family:"OLL"};
+    return {id:"OLL"+number, label:"OLL "+number, sourceKey:"OLL"+row[0], group:row[1], formula:MIRRORED_OLL_TARGETS.indexOf(number) === -1 ? row[2] : "", image:row[3], imageRotation:OLL_IMAGE_ROTATIONS[number] || 0, family:"OLL"};
   }),
   pll: [
     ["Aa","Hoán vị góc","x (R' U R') D2 (R U' R') D2 R2","https://bizweb.dktcdn.net/100/316/286/files/friedrich-pll-01-bd6d92fa-882e-45d0-b197-ac84e8c8a4ea.jpg?v=1564997255220"],

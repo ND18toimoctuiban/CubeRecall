@@ -484,10 +484,10 @@
 
   function imageTransform(item) {
     var config = getPrimaryMirrorConfig(item);
-    if (!config) return "";
     var transforms = [];
-    if (config.imageFlipX) transforms.push("scaleX(-1)");
-    if (config.imageRotation) transforms.push("rotate(" + config.imageRotation + "deg)");
+    if (config && config.imageFlipX) transforms.push("scaleX(-1)");
+    var rotation = config && config.imageRotation ? config.imageRotation : item.imageRotation;
+    if (rotation) transforms.push("rotate(" + rotation + "deg)");
     return transforms.join(" ");
   }
 
