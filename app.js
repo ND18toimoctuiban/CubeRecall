@@ -101,17 +101,32 @@
     return totalSeconds + "." + centiseconds;
   }
 
+  function formatTimerAverage(milliseconds) {
+    return formatTimer(Math.round(milliseconds / 10) * 10);
+  }
+
   function renderTimerStats() {
     var last = timerTimes.length ? timerTimes[0] : null;
     var best = timerTimes.length ? Math.min.apply(Math, timerTimes) : null;
     var ao5 = null;
+    var ao12 = null;
+    var averageAll = null;
     if (timerTimes.length >= 5) {
       var recentFive = timerTimes.slice(0, 5).slice().sort(function (a, b) { return a - b; });
       ao5 = (recentFive[1] + recentFive[2] + recentFive[3]) / 3;
     }
+    if (timerTimes.length >= 12) {
+      var recentTwelve = timerTimes.slice(0, 12).slice().sort(function (a, b) { return a - b; });
+      ao12 = recentTwelve.slice(1, 11).reduce(function (sum, time) { return sum + time; }, 0) / 10;
+    }
+    if (timerTimes.length) {
+      averageAll = timerTimes.reduce(function (sum, time) { return sum + time; }, 0) / timerTimes.length;
+    }
     document.getElementById("lastTime").textContent = last === null ? "—" : formatTimer(last);
     document.getElementById("bestTime").textContent = best === null ? "—" : formatTimer(best);
-    document.getElementById("ao5Time").textContent = ao5 === null ? "—" : formatTimer(ao5);
+    document.getElementById("ao5Time").textContent = ao5 === null ? "—" : formatTimerAverage(ao5);
+    document.getElementById("ao12Time").textContent = ao12 === null ? "—" : formatTimerAverage(ao12);
+    document.getElementById("averageAllTime").textContent = averageAll === null ? "—" : formatTimerAverage(averageAll);
     document.getElementById("timerSolveCount").textContent = timerTimes.length + " lần giải";
     document.getElementById("timerHistory").innerHTML = timerTimes.length ? timerTimes.slice(0, 5).map(function (time, index) {
       return '<li><span>#' + (timerTimes.length - index) + '</span><b>' + formatTimer(time) + '</b></li>';

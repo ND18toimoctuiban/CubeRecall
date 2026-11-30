@@ -301,10 +301,10 @@ a { color: inherit; }
 .timer-save-solve:hover { background: #e2efe4; }
 .timer-discard-solve { border-color: #ece3df !important; background: #fff; color: #8b6d62; }
 .timer-discard-solve:hover { background: #faf4f1; }
-.timer-stat-grid { width: 100%; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; margin-top: 18px; }
-.timer-stat-grid > div { min-width: 0; display: flex; flex-direction: column; gap: 5px; padding: 9px; border: 1px solid #eef0e9; border-radius: 7px; background: #fbfcf8; }
-.timer-stat-grid > div span { color: #9aa39b; font: 7px var(--mono); letter-spacing: .5px; }
-.timer-stat-grid > div b { color: #46584c; font: 700 13px var(--mono); }
+.timer-stat-grid { width: 100%; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; margin-top: 20px; }
+.timer-stat-grid > div { min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 11px; border: 1px solid #eef0e9; border-radius: 7px; background: #fbfcf8; }
+.timer-stat-grid > div span { color: #89958c; font: 9px var(--mono); letter-spacing: .4px; }
+.timer-stat-grid > div b { color: #46584c; font: 700 14px var(--mono); }
 .timer-stat-grid .timer-stat-wide { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; }
 .timer-history-wrap { width: 100%; margin-top: auto; padding-top: 14px; }
 .timer-history-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 7px; border-bottom: 1px solid #ecefe8; }
