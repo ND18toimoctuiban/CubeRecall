@@ -366,13 +366,21 @@
 
   function renderGroupFilters() {
     var groups = [];
-    getFamilyItems().forEach(function (item) {
+    var familyItems = getFamilyItems();
+    familyItems.forEach(function (item) {
       if (groups.indexOf(item.group) === -1) groups.push(item.group);
     });
-    var html = '<button class="group-chip' + (selectedGroup === "all" ? " active" : "") + '" type="button" data-group="all">Tất cả nhóm</button>';
+    var html = '<label class="case-filter-control"><span>Nhóm</span><select id="groupSelect" aria-label="Lọc trường hợp theo nhóm">' +
+      '<option value="all">Tất cả nhóm (' + familyItems.length + ')</option>';
     groups.forEach(function (group) {
-      html += '<button class="group-chip' + (selectedGroup === group ? " active" : "") + '" type="button" data-group="' + escapeHTML(group) + '">' + escapeHTML(group) + '</button>';
+      var count = familyItems.filter(function (item) { return item.group === group; }).length;
+      html += '<option value="' + escapeHTML(group) + '"' + (selectedGroup === group ? ' selected' : '') + '>' + escapeHTML(group) + ' (' + count + ')</option>';
     });
+    html += '</select></label>' +
+      '<label class="case-filter-control case-jump-control"><span>Đi tới case</span><select id="caseJumpSelect" aria-label="Đi tới OLL hoặc PLL cụ thể">' +
+      '<option value="">Chọn mã OLL / PLL...</option>' + familyItems.map(function (item) {
+        return '<option value="' + escapeHTML(item.id) + '">' + escapeHTML(item.label) + ' · ' + escapeHTML(item.group) + '</option>';
+      }).join("") + '</select></label>';
     groupFilters.innerHTML = html;
   }
 
@@ -879,12 +887,24 @@
     });
   });
 
-  groupFilters.addEventListener("click", function (event) {
-    var button = event.target.closest("[data-group]");
-    if (!button) return;
-    selectedGroup = button.dataset.group;
+  groupFilters.addEventListener("change", function (event) {
+    if (event.target.id === "groupSelect") {
+      selectedGroup = event.target.value;
+      renderLearn();
+      return;
+    }
+    if (event.target.id !== "caseJumpSelect" || !event.target.value) return;
+    var caseId = event.target.value;
+    selectedGroup = "all";
+    document.getElementById("searchInput").value = "";
     renderGroupFilters();
     renderLearn();
+    var card = learnGrid.querySelector('[data-case="' + caseId + '"]');
+    if (card) {
+      card.scrollIntoView({behavior:"smooth", block:"center"});
+      card.classList.add("case-jump-highlight");
+      window.setTimeout(function () { card.classList.remove("case-jump-highlight"); }, 1800);
+    }
   });
 
   document.getElementById("flashGroupSelect").addEventListener("change", function (event) {
