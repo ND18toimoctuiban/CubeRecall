@@ -40,6 +40,11 @@
   var timerArmed = false;
   var timerArmTimeout = null;
   var scrambleMoves = [];
+  var crossSolutions = null;
+  var crossExpanded = false;
+  var crossComputing = false;
+  var crossRequestId = 0;
+  var edgeMoveTransitions = null;
 
   var learnView = document.getElementById("learnView");
   var flashcardView = document.getElementById("flashcardView");
@@ -91,6 +96,35 @@
   var FACE_COLORS = {U:"#f8f7ef", L:"#e79b5c", F:"#65a77b", R:"#d96d5e", B:"#5c85bd", D:"#efd04e"};
   var FACE_NORMALS = {U:[0,1,0], D:[0,-1,0], F:[0,0,1], B:[0,0,-1], R:[1,0,0], L:[-1,0,0]};
   var FACE_AXES = {U:[1,1], D:[1,-1], F:[2,1], B:[2,-1], R:[0,1], L:[0,-1]};
+  var CROSS_MOVE_NAMES = [];
+  ["U","R","F","D","L","B"].forEach(function (face) {
+    ["", "'", "2"].forEach(function (suffix) { CROSS_MOVE_NAMES.push(face + suffix); });
+  });
+  var CROSS_MOVE_INDEX = {};
+  CROSS_MOVE_NAMES.forEach(function (move, index) { CROSS_MOVE_INDEX[move] = index; });
+  var CROSS_FACES = ["U","D","F","B","L","R"];
+  var CROSS_FACE_NAMES = {U:"Trắng", D:"Vàng", F:"Xanh lá", B:"Xanh dương", L:"Cam", R:"Đỏ"};
+  var CROSS_REORIENTATIONS = {
+    U:{axis:0, direction:-1, turns:2, notation:"x2"},
+    D:{axis:0, direction:-1, turns:0, notation:""},
+    F:{axis:0, direction:1, turns:1, notation:"x'"},
+    B:{axis:0, direction:-1, turns:1, notation:"x"},
+    L:{axis:2, direction:1, turns:1, notation:"z'"},
+    R:{axis:2, direction:-1, turns:1, notation:"z"}
+  };
+  var EDGE_SLOTS = [
+    {faces:["U","R"], position:[1,1,0]}, {faces:["U","F"], position:[0,1,1]},
+    {faces:["U","L"], position:[-1,1,0]}, {faces:["U","B"], position:[0,1,-1]},
+    {faces:["D","R"], position:[1,-1,0]}, {faces:["D","F"], position:[0,-1,1]},
+    {faces:["D","L"], position:[-1,-1,0]}, {faces:["D","B"], position:[0,-1,-1]},
+    {faces:["F","R"], position:[1,0,1]}, {faces:["F","L"], position:[-1,0,1]},
+    {faces:["B","L"], position:[-1,0,-1]}, {faces:["B","R"], position:[1,0,-1]}
+  ];
+  var EDGE_SLOT_BY_POSITION = {};
+  EDGE_SLOTS.forEach(function (slot, index) { EDGE_SLOT_BY_POSITION[slot.position.join(",")] = index; });
+  var CROSS_PERMUTATION_COUNT = 12 * 11 * 10 * 9;
+  var CROSS_STATE_COUNT = CROSS_PERMUTATION_COUNT * 16;
+  var CROSS_RANK_WEIGHTS = [990,90,9,1];
 
   function formatTimer(milliseconds) {
     var totalCentiseconds = Math.max(0, Math.floor(milliseconds / 10));
@@ -158,6 +192,7 @@
     document.getElementById("scrambleSequence").textContent = scrambleMoves.join(" ");
     document.getElementById("scrambleLength").textContent = scrambleMoves.length + " bước";
     renderCubeImage();
+    resetCrossGuidance();
   }
 
   function createScramble() {
@@ -276,6 +311,293 @@
     var cubeNet = document.getElementById("cubeNet");
     cubeNet.innerHTML = createCubeNetMarkup(scrambleMoves);
     cubeNet.setAttribute("aria-label", "Hình lưới 2D của scramble " + scrambleMoves.join(" "));
+  }
+
+  function buildEdgeMoveTransitions() {
+    if (edgeMoveTransitions) return edgeMoveTransitions;
+    edgeMoveTransitions = CROSS_MOVE_NAMES.map(function (move) {
+      return EDGE_SLOTS.map(function (piece) {
+        var transitions = new Uint8Array(EDGE_SLOTS.length * 2);
+        EDGE_SLOTS.forEach(function (slot, slotIndex) {
+          [0,1].forEach(function (orientation) {
+            var firstFace = slot.faces[orientation ? 1 : 0];
+            var secondFace = slot.faces[orientation ? 0 : 1];
+            var stickers = [
+              {position:slot.position.slice(), normal:FACE_NORMALS[firstFace].slice(), color:FACE_COLORS[piece.faces[0]]},
+              {position:slot.position.slice(), normal:FACE_NORMALS[secondFace].slice(), color:FACE_COLORS[piece.faces[1]]}
+            ];
+            applyScrambleMove(stickers, move);
+            var destinationIndex = EDGE_SLOT_BY_POSITION[stickers[0].position.join(",")];
+            var destination = EDGE_SLOTS[destinationIndex];
+            var destinationOrientation = stickers[0].normal.join(",") === FACE_NORMALS[destination.faces[0]].join(",") ? 0 : 1;
+            transitions[slotIndex * 2 + orientation] = destinationIndex * 2 + destinationOrientation;
+          });
+        });
+        return transitions;
+      });
+    });
+    return edgeMoveTransitions;
+  }
+
+  function rankCrossPositions(first, second, third, fourth) {
+    var secondRank = second - (second > first ? 1 : 0);
+    var thirdRank = third - (third > first ? 1 : 0) - (third > second ? 1 : 0);
+    var fourthRank = fourth - (fourth > first ? 1 : 0) - (fourth > second ? 1 : 0) - (fourth > third ? 1 : 0);
+    return first * CROSS_RANK_WEIGHTS[0] + secondRank * CROSS_RANK_WEIGHTS[1] + thirdRank * CROSS_RANK_WEIGHTS[2] + fourthRank;
+  }
+
+  function selectUnusedEdge(index, usedMask) {
+    for (var edge = 0; edge < EDGE_SLOTS.length; edge += 1) {
+      if (usedMask & (1 << edge)) continue;
+      if (index === 0) return edge;
+      index -= 1;
+    }
+    return 0;
+  }
+
+  function decodeCrossPositions(rank) {
+    var positions = [];
+    var remainder = rank;
+    var firstIndex = Math.floor(remainder / CROSS_RANK_WEIGHTS[0]);
+    remainder %= CROSS_RANK_WEIGHTS[0];
+    var first = selectUnusedEdge(firstIndex, 0);
+    positions.push(first);
+    var usedMask = 1 << first;
+    var secondIndex = Math.floor(remainder / CROSS_RANK_WEIGHTS[1]);
+    remainder %= CROSS_RANK_WEIGHTS[1];
+    var second = selectUnusedEdge(secondIndex, usedMask);
+    positions.push(second);
+    usedMask |= 1 << second;
+    var thirdIndex = Math.floor(remainder / CROSS_RANK_WEIGHTS[2]);
+    remainder %= CROSS_RANK_WEIGHTS[2];
+    var third = selectUnusedEdge(thirdIndex, usedMask);
+    positions.push(third);
+    usedMask |= 1 << third;
+    positions.push(selectUnusedEdge(remainder, usedMask));
+    return positions;
+  }
+
+  function encodeCrossState(positions, orientations) {
+    var orientationMask = orientations[0] | (orientations[1] << 1) | (orientations[2] << 2) | (orientations[3] << 3);
+    return rankCrossPositions(positions[0], positions[1], positions[2], positions[3]) * 16 + orientationMask;
+  }
+
+  function buildCrossDistanceMap(pieceIds, goalState, requestId) {
+    return new Promise(function (resolve) {
+      var transitions = buildEdgeMoveTransitions();
+      var distances = new Uint8Array(CROSS_STATE_COUNT);
+      distances.fill(255);
+      var queue = new Int32Array(CROSS_STATE_COUNT);
+      var goal = encodeCrossState(goalState.positions, goalState.orientations);
+      distances[goal] = 0;
+      queue[0] = goal;
+      var head = 0;
+      var tail = 1;
+
+      function processBatch() {
+        if (requestId !== crossRequestId) { resolve(null); return; }
+        var batchEnd = Math.min(tail, head + 2400);
+        while (head < batchEnd) {
+          var state = queue[head++];
+          var permutationRank = Math.floor(state / 16);
+          var orientationMask = state & 15;
+          var positions = decodeCrossPositions(permutationRank);
+          var currentDistance = distances[state];
+          for (var moveIndex = 0; moveIndex < CROSS_MOVE_NAMES.length; moveIndex += 1) {
+            var transition0 = transitions[moveIndex][pieceIds[0]][positions[0] * 2 + (orientationMask & 1)];
+            var transition1 = transitions[moveIndex][pieceIds[1]][positions[1] * 2 + ((orientationMask >> 1) & 1)];
+            var transition2 = transitions[moveIndex][pieceIds[2]][positions[2] * 2 + ((orientationMask >> 2) & 1)];
+            var transition3 = transitions[moveIndex][pieceIds[3]][positions[3] * 2 + ((orientationMask >> 3) & 1)];
+            var next0 = transition0 >> 1, next1 = transition1 >> 1, next2 = transition2 >> 1, next3 = transition3 >> 1;
+            var nextOrientations = (transition0 & 1) | ((transition1 & 1) << 1) | ((transition2 & 1) << 2) | ((transition3 & 1) << 3);
+            var nextState = rankCrossPositions(next0, next1, next2, next3) * 16 + nextOrientations;
+            if (distances[nextState] === 255) {
+              distances[nextState] = currentDistance + 1;
+              queue[tail++] = nextState;
+            }
+          }
+        }
+        if (head < tail) window.setTimeout(processBatch, 0);
+        else resolve(distances);
+      }
+
+      processBatch();
+    });
+  }
+
+  function scrambleCrossState(pieceIds, moves, transitions) {
+    var positions = pieceIds.slice();
+    var orientations = [0,0,0,0];
+    for (var moveIndex = 0; moveIndex < moves.length; moveIndex += 1) {
+      var transitionIndex = CROSS_MOVE_INDEX[moves[moveIndex]];
+      if (transitionIndex === undefined) return null;
+      for (var pieceIndex = 0; pieceIndex < 4; pieceIndex += 1) {
+        var encoded = transitions[transitionIndex][pieceIds[pieceIndex]][positions[pieceIndex] * 2 + orientations[pieceIndex]];
+        positions[pieceIndex] = encoded >> 1;
+        orientations[pieceIndex] = encoded & 1;
+      }
+    }
+    return {positions:positions, orientations:orientations};
+  }
+
+  function rotateCrossVector(vector, face) {
+    var orientation = CROSS_REORIENTATIONS[face];
+    var result = vector.slice();
+    for (var turn = 0; turn < orientation.turns; turn += 1) result = rotateVector(result, orientation.axis, orientation.direction);
+    return result;
+  }
+
+  function rotateCrossEdgeState(pieceId, positionIndex, orientation, face) {
+    var slot = EDGE_SLOTS[positionIndex];
+    var firstStickerFace = slot.faces[orientation ? 1 : 0];
+    var rotatedPosition = rotateCrossVector(slot.position, face);
+    var rotatedNormal = rotateCrossVector(FACE_NORMALS[firstStickerFace], face);
+    var destinationIndex = EDGE_SLOT_BY_POSITION[rotatedPosition.join(",")];
+    var destination = EDGE_SLOTS[destinationIndex];
+    var destinationOrientation = rotatedNormal.join(",") === FACE_NORMALS[destination.faces[0]].join(",") ? 0 : 1;
+    return {position:destinationIndex, orientation:destinationOrientation};
+  }
+
+  function reorientCrossState(pieceIds, state, face) {
+    var positions = [];
+    var orientations = [];
+    for (var index = 0; index < pieceIds.length; index += 1) {
+      var orientedEdge = rotateCrossEdgeState(pieceIds[index], state.positions[index], state.orientations[index], face);
+      positions.push(orientedEdge.position);
+      orientations.push(orientedEdge.orientation);
+    }
+    return {positions:positions, orientations:orientations};
+  }
+
+  function getOrientedCrossGoal(pieceIds, face) {
+    var positions = [];
+    var orientations = [];
+    pieceIds.forEach(function (pieceId) {
+      var orientedEdge = rotateCrossEdgeState(pieceId, pieceId, 0, face);
+      positions.push(orientedEdge.position);
+      orientations.push(orientedEdge.orientation);
+    });
+    return {positions:positions, orientations:orientations};
+  }
+
+  function solveCrossFromDistances(pieceIds, startState, distances) {
+    var positions = startState.positions.slice();
+    var orientations = startState.orientations.slice();
+    var transitions = buildEdgeMoveTransitions();
+    var state = encodeCrossState(positions, orientations);
+    if (distances[state] === 255) return null;
+    var solution = [];
+    var guard = 0;
+    while (distances[state] > 0 && guard < 20) {
+      var nextDistance = distances[state] - 1;
+      var found = false;
+      for (var moveIndex = 0; moveIndex < CROSS_MOVE_NAMES.length; moveIndex += 1) {
+        var nextPositions = [];
+        var nextOrientations = [];
+        for (var pieceIndex = 0; pieceIndex < 4; pieceIndex += 1) {
+          var encoded = transitions[moveIndex][pieceIds[pieceIndex]][positions[pieceIndex] * 2 + orientations[pieceIndex]];
+          nextPositions.push(encoded >> 1);
+          nextOrientations.push(encoded & 1);
+        }
+        var nextState = encodeCrossState(nextPositions, nextOrientations);
+        if (distances[nextState] === nextDistance) {
+          solution.push(CROSS_MOVE_NAMES[moveIndex]);
+          positions = nextPositions;
+          orientations = nextOrientations;
+          state = nextState;
+          found = true;
+          break;
+        }
+      }
+      if (!found) return null;
+      guard += 1;
+    }
+    return distances[state] === 0 ? solution : null;
+  }
+
+  async function calculateCrossSolutions(requestId, moves) {
+    var moveList = moves.map(function (move) { return CROSS_MOVE_INDEX[move]; });
+    if (moveList.some(function (moveIndex) { return moveIndex === undefined; })) return {error:"Scramble này có nước xoay chưa được hỗ trợ."};
+    var transitions = buildEdgeMoveTransitions();
+    var results = [];
+    for (var faceIndex = 0; faceIndex < CROSS_FACES.length; faceIndex += 1) {
+      if (requestId !== crossRequestId) return null;
+      var face = CROSS_FACES[faceIndex];
+      var pieceIds = EDGE_SLOTS.map(function (slot, index) { return slot.faces.indexOf(face) !== -1 ? index : -1; }).filter(function (index) { return index !== -1; });
+      document.getElementById("crossGuideStatus").textContent = "Đang tìm lời giải tối ưu " + (faceIndex + 1) + "/6 · Cross " + CROSS_FACE_NAMES[face] + "...";
+      var startState = scrambleCrossState(pieceIds, moveList.map(function (moveIndex) { return CROSS_MOVE_NAMES[moveIndex]; }), transitions);
+      var orientedStartState = startState ? reorientCrossState(pieceIds, startState, face) : null;
+      var goalState = getOrientedCrossGoal(pieceIds, face);
+      var distances = await buildCrossDistanceMap(pieceIds, goalState, requestId);
+      if (!distances || requestId !== crossRequestId) return null;
+      var solution = orientedStartState ? solveCrossFromDistances(pieceIds, orientedStartState, distances) : null;
+      if (!solution) return {error:"Không dựng được lời giải Cross cho scramble này."};
+      results.push({face:face, name:CROSS_FACE_NAMES[face], rotation:CROSS_REORIENTATIONS[face], moves:solution});
+    }
+    return results;
+  }
+
+  function renderCrossSolutions() {
+    var results = document.getElementById("crossGuideResults");
+    if (!crossSolutions || !Array.isArray(crossSolutions)) return;
+    results.innerHTML = crossSolutions.map(function (item) {
+      var moveCount = item.moves.length;
+      var formula = moveCount ? item.moves.join(" ") : "Cross đã hoàn thành";
+      var rotationText = item.rotation.turns ? "Đưa tâm " + item.name + " xuống D: xoay cả khối " + item.rotation.notation : "Tâm " + item.name + " đã ở D, giữ nguyên hướng khối.";
+      return '<article class="cross-solution-card"><div class="cross-solution-heading"><span><i style="--cross-color:' + FACE_COLORS[item.face] + '"></i><b>Cross ' + item.name + '</b><small>mặt D</small></span><strong>' + moveCount + ' lượt</strong></div><p class="cross-orientation">' + escapeHTML(rotationText) + '</p><code>' + escapeHTML(formula) + '</code></article>';
+    }).join("") + '<p class="cross-solution-note">Scramble và hình vẫn theo hướng chuẩn U trắng, F xanh lá. Xoay cả khối ghi riêng; số lượt chỉ tính công thức sau khi màu mục tiêu đã ở D. Lời giải ngắn nhất theo HTM, mỗi lượt 180° (ký hiệu 2) tính là 1; nếu có nhiều cách cùng độ dài, app chọn một.</p>';
+  }
+
+  function setCrossGuideExpanded(expanded) {
+    crossExpanded = expanded;
+    var toggle = document.getElementById("toggleCrossGuide");
+    var results = document.getElementById("crossGuideResults");
+    results.classList.toggle("hidden", !expanded);
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.textContent = crossComputing && expanded ? "Đang tính lời giải..." : (expanded ? "Ẩn lời giải Cross" : "Hiện lời giải Cross");
+    if (!expanded) return;
+    if (crossSolutions) {
+      renderCrossSolutions();
+      return;
+    }
+    if (crossComputing) return;
+    crossComputing = true;
+    document.getElementById("crossGuideStatus").textContent = "Đang chuẩn bị tìm lời giải ngắn nhất cho cả 6 màu...";
+    results.innerHTML = '<p class="cross-guide-loading">Đang tính lời giải tối ưu cho cả 6 màu...</p>';
+    var requestId = crossRequestId;
+    var moves = scrambleMoves.slice();
+    calculateCrossSolutions(requestId, moves).then(function (solutions) {
+      if (requestId !== crossRequestId) return;
+      crossComputing = false;
+      if (solutions && solutions.error) {
+        document.getElementById("crossGuideStatus").textContent = solutions.error;
+        results.innerHTML = '<p class="cross-guide-loading">' + escapeHTML(solutions.error) + '</p>';
+      } else if (solutions) {
+        crossSolutions = solutions;
+        document.getElementById("crossGuideStatus").textContent = "Đã tìm lời giải ngắn nhất cho đủ 6 màu.";
+        renderCrossSolutions();
+      }
+      toggle.textContent = crossExpanded ? "Ẩn lời giải Cross" : "Hiện lời giải Cross";
+    }).catch(function () {
+      if (requestId !== crossRequestId) return;
+      crossComputing = false;
+      document.getElementById("crossGuideStatus").textContent = "Có lỗi khi tính lời giải Cross. Hãy thử lại.";
+      results.innerHTML = '<p class="cross-guide-loading">Có lỗi khi tính lời giải Cross. Hãy thử lại.</p>';
+      toggle.textContent = crossExpanded ? "Ẩn lời giải Cross" : "Hiện lời giải Cross";
+    });
+  }
+
+  function resetCrossGuidance() {
+    crossRequestId += 1;
+    crossSolutions = null;
+    crossExpanded = false;
+    crossComputing = false;
+    document.getElementById("crossGuideResults").innerHTML = "";
+    document.getElementById("crossGuideResults").classList.add("hidden");
+    document.getElementById("crossGuideStatus").textContent = "Scramble và hình vẫn giữ hướng chuẩn U trắng, F xanh lá. Bấm nút để xem lời giải Cross ngắn nhất cho cả 6 màu, với màu cần giải đặt ở D.";
+    var toggle = document.getElementById("toggleCrossGuide");
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.textContent = "Hiện lời giải Cross";
   }
 
   function newScramble() {
@@ -938,6 +1260,10 @@
   });
   document.getElementById("newScramble").addEventListener("click", function () {
     newScramble();
+    this.blur();
+  });
+  document.getElementById("toggleCrossGuide").addEventListener("click", function () {
+    setCrossGuideExpanded(!crossExpanded);
     this.blur();
   });
   document.getElementById("saveScramble").addEventListener("click", function () {

@@ -9,6 +9,7 @@ CubeRecall là trang web tĩnh giúp học và luyện công thức OLL, PLL tro
 - Xem các công thức mirror ngay cạnh trường hợp liên quan.
 - Tạo chuỗi setup bằng cách đảo ngược công thức để đưa một khối đã giải về case OLL/PLL; xem hình trạng thái khối và sao chép chuỗi setup.
 - Tạo scramble 3×3, xem lưới trạng thái sáu mặt và dùng timer; mỗi lượt có thể lưu hoặc bỏ.
+- Xem lời giải Cross ngắn nhất cho cả sáu màu theo HTM, luôn giải với màu mục tiêu ở D; lời giải được ẩn cho đến khi bấm nút hiện. Scramble/hình vẫn giữ hướng chuẩn U trắng, F xanh lá.
 - Lưu scramble, xem kết quả gần đây, best time và AO5.
 
 ## Chạy trang web
