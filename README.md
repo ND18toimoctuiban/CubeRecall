@@ -5,6 +5,7 @@ CubeRecall là trang web tĩnh giúp học và luyện công thức OLL, PLL tro
 ## Tính năng
 
 - Tra cứu 57 trường hợp OLL và 21 trường hợp PLL, có tìm kiếm và lọc theo nhóm.
+- Các cụm xoay được nhóm bằng ngoặc để công thức dễ đọc và ghi nhớ hơn.
 - Học bằng flashcard có hình minh họa và kiểm tra với câu hỏi, đáp án được xáo trộn.
 - Xem các công thức mirror ngay cạnh trường hợp liên quan.
 - Tạo chuỗi setup bằng cách đảo ngược công thức để đưa một khối đã giải về case OLL/PLL; xem hình trạng thái khối và sao chép chuỗi setup.
