@@ -1,0 +1,13 @@
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local editor and dependency files
+.vscode/
+.idea/
+node_modules/
+
+# Local backups and downloadable source bundles
+backup-*.zip
+cube-recall-source.zip

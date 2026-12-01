@@ -7,6 +7,7 @@
   var selectedFamily = "all";
   var selectedGroup = "all";
   var currentView = "learn";
+  var activeTheme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
   var lastStudyView = "learn";
   var formulasVisible = true;
   var quizKind = "formula";
@@ -57,6 +58,33 @@
   var crossTimerArmed = false;
   var crossTimerArmTimeout = null;
   var edgeMoveTransitions = null;
+
+  var themeToggle = document.getElementById("themeToggle");
+  var themeToggleIcon = document.getElementById("themeToggleIcon");
+  var themeToggleLabel = document.getElementById("themeToggleLabel");
+  var themeColorMeta = document.querySelector('meta[name="theme-color"]');
+
+  function updateThemeToggle() {
+    var isDark = activeTheme === "dark";
+    document.documentElement.dataset.theme = isDark ? "dark" : "light";
+    if (themeToggle) {
+      themeToggle.setAttribute("aria-pressed", String(isDark));
+      themeToggle.setAttribute("aria-label", isDark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối");
+      themeToggle.title = isDark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối";
+    }
+    if (themeToggleIcon) themeToggleIcon.textContent = isDark ? "☀" : "☾";
+    if (themeToggleLabel) themeToggleLabel.textContent = isDark ? "Giao diện sáng" : "Giao diện tối";
+    if (themeColorMeta) themeColorMeta.setAttribute("content", isDark ? "#131916" : "#f7f6f1");
+  }
+
+  if (themeToggle) {
+    updateThemeToggle();
+    themeToggle.addEventListener("click", function () {
+      activeTheme = activeTheme === "dark" ? "light" : "dark";
+      updateThemeToggle();
+      try { localStorage.setItem("cubeRecallThemeV1", activeTheme); } catch (error) {}
+    });
+  }
 
   var learnView = document.getElementById("learnView");
   var flashcardView = document.getElementById("flashcardView");

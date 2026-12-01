@@ -17,3 +17,9 @@
 - Sửa kích thước các ô lưới trong sơ đồ sáu mặt để hình ZBLS không bị ép thành những dải ngang mỏng.
 - Áp dụng cùng cách sửa cho hình trạng thái trong chế độ luyện Full ZB.
 - Giữ nguyên trạng thái cube, công thức và cách sắp xếp các mặt.
+
+## Cập nhật nhỏ V4.2 — 01.12.26
+
+- Thêm nút chuyển giữa giao diện sáng và tối ở thanh điều hướng.
+- Lưu lựa chọn giao diện trong trình duyệt; nếu chưa chọn, ưu tiên giao diện theo cài đặt sáng/tối của thiết bị.
+- Áp dụng bảng màu tối cho khu học công thức, Flashcard, Kiểm tra, Scramble + Timer, Luyện Cross và ZB Method.
