@@ -1006,6 +1006,7 @@
 
   function getPrimaryFormula(item) {
     var config = getPrimaryMirrorConfig(item);
+    if (config && item.formula) return item.formula;
     var source = config ? findItem(config.from) : null;
     return source ? mirrorAlgorithm(source.formula) : item.formula;
   }
@@ -1013,9 +1014,14 @@
   function imageTransform(item) {
     var config = getPrimaryMirrorConfig(item);
     var transforms = [];
-    if (config && config.imageFlipX) transforms.push("scaleX(-1)");
     var rotation = config && config.imageRotation ? config.imageRotation : item.imageRotation;
-    if (rotation) transforms.push("rotate(" + rotation + "deg)");
+    if (config && config.imageRotateBeforeFlip) {
+      if (rotation) transforms.push("rotate(" + rotation + "deg)");
+      if (config.imageFlipX) transforms.push("scaleX(-1)");
+    } else {
+      if (config && config.imageFlipX) transforms.push("scaleX(-1)");
+      if (rotation) transforms.push("rotate(" + rotation + "deg)");
+    }
     return transforms.join(" ");
   }
 
@@ -1046,7 +1052,7 @@
         return '<div class="mirror-inline">' +
           '<div class="mirror-inline-image"><img loading="lazy" src="' + escapeHTML(getCaseImage(partner)) + '" alt="Hình minh họa ' + escapeHTML(partner.label) + '" style="transform:' + imageTransform(partner) + '"></div>' +
           '<div class="mirror-inline-content"><div class="mirror-inline-meta"><b class="mirror-inline-label">' + escapeHTML(partner.label) + '</b><span>↔ MIRROR</span></div>' +
-          '<code class="' + formulaClass + '">' + escapeHTML(mirrorAlgorithm(getPrimaryFormula(item))) + '</code>' +
+          '<code class="' + formulaClass + '">' + escapeHTML(getPrimaryFormula(partner)) + '</code>' +
           '<div class="mirror-inline-actions"><button class="mirror-copy" type="button" data-copy-mirror="' + escapeHTML(item.id) + '">Sao chép mirror</button>' +
           '<details class="mirror-inline-reference"><summary>Công thức gợi ý</summary><code' + referenceClass + '>' + escapeHTML(getPrimaryFormula(partner)) + '</code></details></div></div>' +
         '</div>';

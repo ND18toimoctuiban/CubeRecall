@@ -1,3 +1,9 @@
+# CubeRecall V4.3 — 01.12.26
+
+## Cập nhật công thức PLL
+- Xoay hình minh họa PLL F và PLL Ra -90°; xoay hình PLL Rb 90°.
+- Thêm `U'` vào cuối công thức PLL F, PLL Ra và PLL Rb.
+
 # CubeRecall V4.0 — 01.12.26
 
 ## Tính năng lớn: khu ZB Method
@@ -23,3 +29,9 @@
 - Thêm nút chuyển giữa giao diện sáng và tối ở thanh điều hướng.
 - Lưu lựa chọn giao diện trong trình duyệt; nếu chưa chọn, ưu tiên giao diện theo cài đặt sáng/tối của thiết bị.
 - Áp dụng bảng màu tối cho khu học công thức, Flashcard, Kiểm tra, Scramble + Timer, Luyện Cross và ZB Method.
+# CubeRecall V4.4 — 01.12.26
+
+## Sửa hình mirror PLL Rb
+- Chỉnh thứ tự xoay và lật ngang hình Rb để hình trở thành mirror chính xác của PLL Ra.
+- Giữ góc xoay PLL Rb ở 90° và giữ nguyên công thức.
+

@@ -1,7 +1,8 @@
 var OLL_CASE_NUMBERS = [27,26,24,25,23,22,21,1,2,3,4,19,18,17,20,32,43,31,44,36,38,34,46,33,45,51,56,55,52,48,47,50,49,53,54,14,13,16,15,6,5,40,39,7,8,12,11,9,10,37,35,29,30,42,41,28,57];
 var OLL_IMAGE_ROTATIONS = {"25":90,"28":180};
+var PLL_IMAGE_ROTATIONS = {"F":-90,"Ra":-90,"Rb":90};
 var MIRRORED_OLL_TARGETS = ["04","54","05","11","10","41","26","08"];
-var MIRRORED_PLL_TARGETS = ["Ab","Ua","Jb","Rb","Nb","Gc","Gd"];
+var MIRRORED_PLL_TARGETS = ["Ab","Ua","Jb","Nb","Gc","Gd"];
 
 window.CFOP_DATA = {
   oll: [
@@ -75,11 +76,11 @@ window.CFOP_DATA = {
     ["Z","Hoán vị cạnh","(M2' U M2' U) (M' U2) (M2' U2 M')","https://bizweb.dktcdn.net/100/316/286/files/friedrich-pll-04-cdee24cd-6e9d-4580-8591-fac6b970c07a.jpg?v=1596532521180"],
     ["H","Hoán vị cạnh","(M2' U M2') U2 (M2' U M2')","https://bizweb.dktcdn.net/100/316/286/files/friedrich-pll-05-30f92456-9c93-4eb0-995c-d24408fa21eb.jpg?v=1596532527745"],
     ["T","Hoán vị cạnh và góc","(R U R' U') (R' F R2) (U' R' U') (R U R' F')","https://bizweb.dktcdn.net/100/316/286/files/friedrich-pll-10-124d70ec-18e6-4933-bbbd-c7c1a85dc88a.jpg?v=1564997290725"],
-    ["F","Hoán vị cạnh và góc","(R' U R U') (R2 F' U' F) (U R F R' F') R2","https://bizweb.dktcdn.net/100/316/286/files/friedrich-pll-13-1de6a396-3e67-4806-bb2a-f5a42ac0d960.jpg?v=1596633720108"],
+    ["F","Hoán vị cạnh và góc","(R' U R U') (R2 F' U' F) (U R F R' F') R2 U'","https://bizweb.dktcdn.net/100/316/286/files/friedrich-pll-13-1de6a396-3e67-4806-bb2a-f5a42ac0d960.jpg?v=1596633720108"],
     ["Ja","Hoán vị cạnh và góc","(R' U L' U2) (R U' R' U2 R) L U'","https://bizweb.dktcdn.net/100/316/286/files/friedrich-pll-08-5458cb54-20a6-4e8d-8068-3dd47c2a7018.jpg?v=1597583319476"],
     ["Jb","Hoán vị cạnh và góc","(R U R' F') (R U R' U') (R' F R2) (U' R' U')","https://bizweb.dktcdn.net/100/316/286/files/friedrich-pll-09-6dec651e-4053-4c7e-aa2c-67a587d6512a.jpg?v=1564997310729"],
-    ["Ra","Hoán vị cạnh và góc","(L U2 L' U2) (L F' L') (U' L U L) F L2","https://bizweb.dktcdn.net/100/316/286/files/friedrich-pll-12-b3d1c63e-9e33-4812-9821-28e58eb9dfcd.jpg?v=1596635391506"],
-    ["Rb","Hoán vị cạnh và góc","(R' U2 R U2) (R' F R) (U R' U' R') F' R2","https://bizweb.dktcdn.net/100/316/286/files/friedrich-pll-11-8b4dbf7d-a90e-43ea-b0d1-8ee14e461d8a.jpg?v=1564997339749"],
+    ["Ra","Hoán vị cạnh và góc","(L U2 L' U2) (L F' L') (U' L U L) F L2 U'","https://bizweb.dktcdn.net/100/316/286/files/friedrich-pll-12-b3d1c63e-9e33-4812-9821-28e58eb9dfcd.jpg?v=1596635391506"],
+    ["Rb","Hoán vị cạnh và góc","(R' U2 R U2) (R' F R) (U R' U' R') F' R2 U'","https://bizweb.dktcdn.net/100/316/286/files/friedrich-pll-11-8b4dbf7d-a90e-43ea-b0d1-8ee14e461d8a.jpg?v=1564997339749"],
     ["V","Hoán vị cạnh và góc","(R' U R' U') (R D' R' D) (R' U D') (R2 U' R2) D R2","https://bizweb.dktcdn.net/100/316/286/files/friedrich-pll-18-895ff6b4-037a-4be7-835f-d25c64bb7579.jpg?v=1564997360715"],
     ["Y","Hoán vị cạnh và góc","F (R' F R2) (U' R' U') (R U R' F') (R U R' U') F'","https://bizweb.dktcdn.net/100/316/286/files/friedrich-pll-21-39ec97ce-81e4-458c-ba09-754a01413ab6.jpg?v=1564997369411"],
     ["Na","Hoán vị cạnh và góc","(R U R' U) (R U R' F') (R U R' U') (R' F R2 U') (R' U2 R U' R')","https://bizweb.dktcdn.net/100/316/286/files/friedrich-pll-19-f62ef2d7-7c90-479b-ac4e-f1e19ccbe13f.jpg?v=1597584030843"],
@@ -88,7 +89,7 @@ window.CFOP_DATA = {
     ["Gb","Hoán vị chu kỳ G","(R' U' R) B2 (D L' U L) (U' L D') B2","https://bizweb.dktcdn.net/100/316/286/files/friedrich-pll-16-7e77ba66-e1cb-4777-b187-05133b389357.jpg?v=1564997432922"],
     ["Gc","Hoán vị chu kỳ G","L2 u' (L U' L U L') u L2 (F U' F')","https://bizweb.dktcdn.net/100/316/286/files/friedrich-pll-14-14f24f82-e1cd-42be-90ea-047afb9ead86.jpg?v=1564997444286"],
     ["Gd","Hoán vị chu kỳ G","(L U L') B2 (D' R U' R') (U R' D) B2","https://bizweb.dktcdn.net/100/316/286/files/friedrich-pll-17-33127d36-a658-41fc-9888-482df06a79ca.jpg?v=1564997454575"]
-  ].map(function(row) { return {id:"PLL"+row[0], label:"PLL "+row[0], group:row[1], formula:MIRRORED_PLL_TARGETS.indexOf(row[0]) === -1 ? row[2] : "", image:row[3], family:"PLL"}; }),
+  ].map(function(row) { return {id:"PLL"+row[0], label:"PLL "+row[0], group:row[1], formula:MIRRORED_PLL_TARGETS.indexOf(row[0]) === -1 ? row[2] : "", image:row[3], imageRotation:PLL_IMAGE_ROTATIONS[row[0]] || 0, family:"PLL"}; }),
   sources: {
     oll: "https://rubikonline.vn/57-cong-thuc-oll-tao-mat-vang-cfop",
     pll: "https://rubikonline.vn/21-cong-thuc-pll-hoan-vi-tang-cuoi-cung-cfop"
@@ -109,7 +110,7 @@ window.CFOP_DATA = {
     PLLAb: {from:"PLLAa", imageFrom:"PLLAa", imageFlipX:true},
     PLLUa: {from:"PLLUb", imageFrom:"PLLUb", imageFlipX:true},
     PLLJb: {from:"PLLJa", imageFrom:"PLLJa", imageFlipX:true},
-    PLLRb: {from:"PLLRa", imageFrom:"PLLRa", imageFlipX:true},
+    PLLRb: {from:"PLLRa", imageFrom:"PLLRa", imageFlipX:true, imageRotateBeforeFlip:true},
     PLLNb: {from:"PLLNa", imageFrom:"PLLNa", imageFlipX:true},
     PLLGc: {from:"PLLGa", imageFrom:"PLLGa", imageFlipX:true},
     PLLGd: {from:"PLLGb", imageFrom:"PLLGb", imageFlipX:true}
