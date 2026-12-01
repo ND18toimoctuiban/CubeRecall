@@ -29,6 +29,9 @@
   var timerTimes = readStore("cubeRecallTimerTimesV1", []);
   if (!Array.isArray(timerTimes)) timerTimes = [];
   timerTimes = timerTimes.filter(function (time) { return typeof time === "number" && isFinite(time) && time >= 0; });
+  var crossTimes = readStore("cubeRecallCrossTimesV1", []);
+  if (!Array.isArray(crossTimes)) crossTimes = [];
+  crossTimes = crossTimes.filter(function (record) { return record && typeof record.time === "number" && isFinite(record.time) && record.time >= 0 && typeof record.face === "string"; });
   var savedScrambles = readStore("cubeRecallSavedScramblesV1", []);
   if (!Array.isArray(savedScrambles)) savedScrambles = [];
   savedScrambles = savedScrambles.filter(function (scramble) { return typeof scramble === "string" && scramble.trim(); });
@@ -40,16 +43,27 @@
   var timerArmed = false;
   var timerArmTimeout = null;
   var scrambleMoves = [];
+  var crossScrambleMoves = [];
   var crossSolutions = null;
   var crossExpanded = false;
   var crossComputing = false;
   var crossRequestId = 0;
+  var crossTimerRunning = false;
+  var pendingCrossTime = null;
+  var pendingCrossFace = "U";
+  var crossTimerStartStamp = 0;
+  var crossTimerFrame = null;
+  var crossTimerKeyHeld = false;
+  var crossTimerArmed = false;
+  var crossTimerArmTimeout = null;
   var edgeMoveTransitions = null;
 
   var learnView = document.getElementById("learnView");
   var flashcardView = document.getElementById("flashcardView");
   var learningWorkspace = document.getElementById("learningWorkspace");
   var timerView = document.getElementById("timerView");
+  var crossPracticeView = document.getElementById("crossPracticeView");
+  var zbModeView = document.getElementById("zbModeView");
   var quizView = document.getElementById("quizView");
   var learnGrid = document.getElementById("learnGrid");
   var groupFilters = document.getElementById("groupFilters");
@@ -192,7 +206,6 @@
     document.getElementById("scrambleSequence").textContent = scrambleMoves.join(" ");
     document.getElementById("scrambleLength").textContent = scrambleMoves.length + " bước";
     renderCubeImage();
-    resetCrossGuidance();
   }
 
   function createScramble() {
@@ -480,6 +493,42 @@
     return {positions:positions, orientations:orientations};
   }
 
+  function rotateCrossMoveAroundDown(move, turns) {
+    var vector = FACE_NORMALS[move.charAt(0)].slice();
+    for (var turn = 0; turn < turns; turn += 1) vector = rotateVector(vector, 1, 1);
+    var rotatedFace = Object.keys(FACE_NORMALS).find(function (face) {
+      return FACE_NORMALS[face].join(",") === vector.join(",");
+    });
+    return rotatedFace + move.slice(1);
+  }
+
+  function rotateCrossAlgorithmAroundDown(moves, turns) {
+    return moves.map(function (move) { return rotateCrossMoveAroundDown(move, turns); });
+  }
+
+  function getCrossFrontFace(targetFace, turnsAroundDown) {
+    var frontVector = [0,0,1];
+    var frontFace = Object.keys(FACE_NORMALS).find(function (face) {
+      var vector = rotateCrossVector(FACE_NORMALS[face], targetFace);
+      for (var turn = 0; turn < turnsAroundDown; turn += 1) vector = rotateVector(vector, 1, 1);
+      return vector.join(",") === frontVector.join(",");
+    });
+    return frontFace;
+  }
+
+  function chooseCrossOrientation(moves, targetFace) {
+    var best = null;
+    for (var turns = 0; turns < 4; turns += 1) {
+      var candidate = rotateCrossAlgorithmAroundDown(moves, turns);
+      var backTurns = candidate.filter(function (move) { return move.charAt(0) === "B"; }).length;
+      var notation = candidate.join(" ");
+      if (!best || backTurns < best.backTurns || (backTurns === best.backTurns && notation < best.notation)) {
+        best = {moves:candidate, frontFace:getCrossFrontFace(targetFace, turns), backTurns:backTurns, notation:notation};
+      }
+    }
+    return best;
+  }
+
   function solveCrossFromDistances(pieceIds, startState, distances) {
     var positions = startState.positions.slice();
     var orientations = startState.orientations.slice();
@@ -515,24 +564,26 @@
     return distances[state] === 0 ? solution : null;
   }
 
-  async function calculateCrossSolutions(requestId, moves) {
+  async function calculateCrossSolutions(requestId, moves, targetFace) {
     var moveList = moves.map(function (move) { return CROSS_MOVE_INDEX[move]; });
     if (moveList.some(function (moveIndex) { return moveIndex === undefined; })) return {error:"Scramble này có nước xoay chưa được hỗ trợ."};
     var transitions = buildEdgeMoveTransitions();
     var results = [];
-    for (var faceIndex = 0; faceIndex < CROSS_FACES.length; faceIndex += 1) {
+    var facesToSolve = targetFace === "all" ? CROSS_FACES.slice() : [targetFace];
+    for (var faceIndex = 0; faceIndex < facesToSolve.length; faceIndex += 1) {
       if (requestId !== crossRequestId) return null;
-      var face = CROSS_FACES[faceIndex];
+      var face = facesToSolve[faceIndex];
       var pieceIds = EDGE_SLOTS.map(function (slot, index) { return slot.faces.indexOf(face) !== -1 ? index : -1; }).filter(function (index) { return index !== -1; });
-      document.getElementById("crossGuideStatus").textContent = "Đang tìm lời giải tối ưu " + (faceIndex + 1) + "/6 · Cross " + CROSS_FACE_NAMES[face] + "...";
+      document.getElementById("crossGuideStatus").textContent = targetFace === "all" ? "Đang tìm lời giải tối ưu " + (faceIndex + 1) + "/6 · Cross " + CROSS_FACE_NAMES[face] + "..." : "Đang tìm lời giải tối ưu cho Cross " + CROSS_FACE_NAMES[face] + "...";
       var startState = scrambleCrossState(pieceIds, moveList.map(function (moveIndex) { return CROSS_MOVE_NAMES[moveIndex]; }), transitions);
       var orientedStartState = startState ? reorientCrossState(pieceIds, startState, face) : null;
       var goalState = getOrientedCrossGoal(pieceIds, face);
       var distances = await buildCrossDistanceMap(pieceIds, goalState, requestId);
       if (!distances || requestId !== crossRequestId) return null;
-      var solution = orientedStartState ? solveCrossFromDistances(pieceIds, orientedStartState, distances) : null;
-      if (!solution) return {error:"Không dựng được lời giải Cross cho scramble này."};
-      results.push({face:face, name:CROSS_FACE_NAMES[face], rotation:CROSS_REORIENTATIONS[face], moves:solution});
+      var shortestSolution = orientedStartState ? solveCrossFromDistances(pieceIds, orientedStartState, distances) : null;
+      if (!shortestSolution) return {error:"Không dựng được lời giải Cross cho scramble này."};
+      var chosenOrientation = chooseCrossOrientation(shortestSolution, face);
+      results.push({face:face, name:CROSS_FACE_NAMES[face], frontFace:chosenOrientation.frontFace, moves:chosenOrientation.moves});
     }
     return results;
   }
@@ -543,9 +594,9 @@
     results.innerHTML = crossSolutions.map(function (item) {
       var moveCount = item.moves.length;
       var formula = moveCount ? item.moves.join(" ") : "Cross đã hoàn thành";
-      var rotationText = item.rotation.turns ? "Đưa tâm " + item.name + " xuống D: xoay cả khối " + item.rotation.notation : "Tâm " + item.name + " đã ở D, giữ nguyên hướng khối.";
-      return '<article class="cross-solution-card"><div class="cross-solution-heading"><span><i style="--cross-color:' + FACE_COLORS[item.face] + '"></i><b>Cross ' + item.name + '</b><small>mặt D</small></span><strong>' + moveCount + ' lượt</strong></div><p class="cross-orientation">' + escapeHTML(rotationText) + '</p><code>' + escapeHTML(formula) + '</code></article>';
-    }).join("") + '<p class="cross-solution-note">Scramble và hình vẫn theo hướng chuẩn U trắng, F xanh lá. Xoay cả khối ghi riêng; số lượt chỉ tính công thức sau khi màu mục tiêu đã ở D. Lời giải ngắn nhất theo HTM, mỗi lượt 180° (ký hiệu 2) tính là 1; nếu có nhiều cách cùng độ dài, app chọn một.</p>';
+      var orientationText = "Giữ tâm " + item.name + " ở D và tâm " + CROSS_FACE_NAMES[item.frontFace] + " hướng về F để khớp công thức.";
+      return '<article class="cross-solution-card"><div class="cross-solution-heading"><span><i style="--cross-color:' + FACE_COLORS[item.face] + '"></i><b>Cross ' + item.name + '</b><small>mặt D</small></span><strong>' + moveCount + ' lượt</strong></div><p class="cross-orientation">' + escapeHTML(orientationText) + '</p><code>' + escapeHTML(formula) + '</code></article>';
+    }).join("") + '<p class="cross-solution-note">Scramble và hình vẫn theo hướng chuẩn U trắng, F xanh lá. Khi giải, màu Cross đã ở D; mặt F được chọn theo hướng công thức, không cố định xanh lá. Bốn hướng xoay quanh D đều được xét; các lời giải cùng ngắn theo HTM, mỗi lượt 180° (ký hiệu 2) tính là 1. Nếu bằng số lượt, app ưu tiên cách ít dùng mặt B hơn.</p>';
   }
 
   function setCrossGuideExpanded(expanded) {
@@ -554,7 +605,7 @@
     var results = document.getElementById("crossGuideResults");
     results.classList.toggle("hidden", !expanded);
     toggle.setAttribute("aria-expanded", String(expanded));
-    toggle.textContent = crossComputing && expanded ? "Đang tính lời giải..." : (expanded ? "Ẩn lời giải Cross" : "Hiện lời giải Cross");
+    toggle.textContent = crossComputing && expanded ? "Đang tính lời giải..." : (expanded ? "Ẩn lời giải" : "Hiện lời giải");
     if (!expanded) return;
     if (crossSolutions) {
       renderCrossSolutions();
@@ -562,11 +613,13 @@
     }
     if (crossComputing) return;
     crossComputing = true;
-    document.getElementById("crossGuideStatus").textContent = "Đang chuẩn bị tìm lời giải ngắn nhất cho cả 6 màu...";
-    results.innerHTML = '<p class="cross-guide-loading">Đang tính lời giải tối ưu cho cả 6 màu...</p>';
+    var targetFace = document.getElementById("crossColorSelect").value;
+    var targetLabel = targetFace === "all" ? "cả 6 màu" : "Cross " + CROSS_FACE_NAMES[targetFace];
+    document.getElementById("crossGuideStatus").textContent = "Đang chuẩn bị tìm lời giải ngắn nhất cho " + targetLabel + "...";
+    results.innerHTML = '<p class="cross-guide-loading">Đang tính lời giải tối ưu cho ' + escapeHTML(targetLabel) + '...</p>';
     var requestId = crossRequestId;
-    var moves = scrambleMoves.slice();
-    calculateCrossSolutions(requestId, moves).then(function (solutions) {
+    var moves = crossScrambleMoves.slice();
+    calculateCrossSolutions(requestId, moves, targetFace).then(function (solutions) {
       if (requestId !== crossRequestId) return;
       crossComputing = false;
       if (solutions && solutions.error) {
@@ -574,16 +627,16 @@
         results.innerHTML = '<p class="cross-guide-loading">' + escapeHTML(solutions.error) + '</p>';
       } else if (solutions) {
         crossSolutions = solutions;
-        document.getElementById("crossGuideStatus").textContent = "Đã tìm lời giải ngắn nhất cho đủ 6 màu.";
+        document.getElementById("crossGuideStatus").textContent = "Đã tìm lời giải ngắn nhất. Màu cần giải được đặt ở D theo hướng dẫn bên dưới.";
         renderCrossSolutions();
       }
-      toggle.textContent = crossExpanded ? "Ẩn lời giải Cross" : "Hiện lời giải Cross";
+      toggle.textContent = crossExpanded ? "Ẩn lời giải" : "Hiện lời giải";
     }).catch(function () {
       if (requestId !== crossRequestId) return;
       crossComputing = false;
       document.getElementById("crossGuideStatus").textContent = "Có lỗi khi tính lời giải Cross. Hãy thử lại.";
       results.innerHTML = '<p class="cross-guide-loading">Có lỗi khi tính lời giải Cross. Hãy thử lại.</p>';
-      toggle.textContent = crossExpanded ? "Ẩn lời giải Cross" : "Hiện lời giải Cross";
+      toggle.textContent = crossExpanded ? "Ẩn lời giải" : "Hiện lời giải";
     });
   }
 
@@ -594,10 +647,25 @@
     crossComputing = false;
     document.getElementById("crossGuideResults").innerHTML = "";
     document.getElementById("crossGuideResults").classList.add("hidden");
-    document.getElementById("crossGuideStatus").textContent = "Scramble và hình vẫn giữ hướng chuẩn U trắng, F xanh lá. Bấm nút để xem lời giải Cross ngắn nhất cho cả 6 màu, với màu cần giải đặt ở D.";
+    document.getElementById("crossGuideStatus").textContent = "Chọn màu Cross, giữ tâm màu đó ở D, tự giải trước rồi bấm “Hiện lời giải”.";
     var toggle = document.getElementById("toggleCrossGuide");
     toggle.setAttribute("aria-expanded", "false");
-    toggle.textContent = "Hiện lời giải Cross";
+    toggle.textContent = "Hiện lời giải";
+  }
+
+  function displayCrossScramble() {
+    document.getElementById("crossScrambleSequence").textContent = crossScrambleMoves.join(" ");
+    document.getElementById("crossScrambleLength").textContent = crossScrambleMoves.length + " bước";
+    var cubeNet = document.getElementById("crossCubeNet");
+    cubeNet.innerHTML = createCubeNetMarkup(crossScrambleMoves);
+    cubeNet.setAttribute("aria-label", "Hình lưới 2D của scramble Cross " + crossScrambleMoves.join(" "));
+    resetCrossGuidance();
+  }
+
+  function newCrossScramble() {
+    if (crossTimerRunning || pendingCrossTime !== null) return;
+    crossScrambleMoves = createScramble();
+    displayCrossScramble();
   }
 
   function newScramble() {
@@ -636,13 +704,13 @@
     document.getElementById("newScramble").disabled = timerRunning || pendingTime !== null;
     var button = document.getElementById("timerStart");
     button.innerHTML = timerRunning ? 'Dừng solve <span aria-hidden="true">■</span>' : (pendingTime !== null ? 'Chọn lưu hoặc bỏ lượt' : 'Bắt đầu giải <span aria-hidden="true">↗</span>');
-    button.disabled = pendingTime !== null;
+    button.disabled = pendingTime !== null || crossTimerRunning || pendingCrossTime !== null;
     button.setAttribute("aria-label", timerRunning ? "Dừng thời gian" : (pendingTime !== null ? "Chọn lưu hoặc bỏ thời gian vừa giải" : "Bắt đầu giải bấm giờ"));
     document.getElementById("pendingSolveActions").classList.toggle("hidden", pendingTime === null);
   }
 
   function startTimer() {
-    if (timerRunning || pendingTime !== null) return;
+    if (timerRunning || pendingTime !== null || crossTimerRunning || pendingCrossTime !== null) return;
     timerRunning = true;
     timerStartStamp = performance.now();
     document.getElementById("timerStatus").textContent = "Đang giải · nhấn Space hoặc bấm nút để dừng.";
@@ -691,6 +759,93 @@
     if (timerArmTimeout) window.clearTimeout(timerArmTimeout);
     timerArmTimeout = null;
     updateTimerMode();
+  }
+
+  function renderCrossTimerHistory() {
+    var best = crossTimes.length ? Math.min.apply(Math, crossTimes.map(function (record) { return record.time; })) : null;
+    document.getElementById("crossSolveCount").textContent = crossTimes.length;
+    document.getElementById("crossBestTime").textContent = best === null ? "—" : formatTimer(best);
+    document.getElementById("clearCrossHistory").disabled = crossTimes.length === 0;
+    document.getElementById("crossTimerHistory").innerHTML = crossTimes.length ? crossTimes.slice(0, 8).map(function (record, index) {
+      return '<li><span>#' + (crossTimes.length - index) + ' · Cross ' + escapeHTML(CROSS_FACE_NAMES[record.face] || record.face) + '</span><b>' + formatTimer(record.time) + '</b></li>';
+    }).join("") : '<li class="timer-history-empty">Chưa có thời gian Cross nào được lưu.</li>';
+  }
+
+  function updateCrossTimerMode() {
+    var panel = document.getElementById("crossTimerPanel");
+    var targetFace = document.getElementById("crossColorSelect").value;
+    panel.classList.toggle("is-running", crossTimerRunning);
+    panel.classList.toggle("is-ready", crossTimerKeyHeld && crossTimerArmed && !crossTimerRunning);
+    document.getElementById("crossNewScramble").disabled = crossTimerRunning || pendingCrossTime !== null;
+    document.getElementById("crossColorSelect").disabled = crossTimerRunning || pendingCrossTime !== null;
+    var button = document.getElementById("crossTimerStart");
+    button.innerHTML = crossTimerRunning ? 'Dừng Cross <span aria-hidden="true">■</span>' : (pendingCrossTime !== null ? 'Chọn lưu hoặc bỏ lượt' : 'Bắt đầu Cross <span aria-hidden="true">↗</span>');
+    button.disabled = pendingCrossTime !== null || timerRunning || pendingTime !== null || targetFace === "all";
+    document.getElementById("crossPendingActions").classList.toggle("hidden", pendingCrossTime === null);
+    if (targetFace === "all" && !crossTimerRunning && pendingCrossTime === null) document.getElementById("crossTimerStatus").textContent = "Chọn một màu cụ thể để bấm giờ; “Tất cả 6 màu” chỉ dùng để xem lời giải.";
+    updateTimerMode();
+  }
+
+  function startCrossTimer() {
+    if (crossTimerRunning || pendingCrossTime !== null || timerRunning || pendingTime !== null || document.getElementById("crossColorSelect").value === "all") return;
+    crossTimerRunning = true;
+    crossTimerStartStamp = performance.now();
+    document.getElementById("crossTimerStatus").textContent = "Đang giải Cross · nhấn Space hoặc bấm nút để dừng.";
+    updateCrossTimerMode();
+    tickCrossTimer();
+  }
+
+  function tickCrossTimer() {
+    if (!crossTimerRunning) return;
+    document.getElementById("crossTimerReadout").textContent = formatTimer(performance.now() - crossTimerStartStamp);
+    crossTimerFrame = window.requestAnimationFrame(tickCrossTimer);
+  }
+
+  function stopCrossTimer() {
+    if (!crossTimerRunning) return;
+    pendingCrossTime = Math.round((performance.now() - crossTimerStartStamp) / 10) * 10;
+    pendingCrossFace = document.getElementById("crossColorSelect").value;
+    crossTimerRunning = false;
+    if (crossTimerFrame) window.cancelAnimationFrame(crossTimerFrame);
+    crossTimerFrame = null;
+    document.getElementById("crossTimerReadout").textContent = formatTimer(pendingCrossTime);
+    document.getElementById("crossTimerStatus").textContent = "Cross hoàn tất · chọn lưu hoặc bỏ lượt. Scramble vẫn được giữ.";
+    updateCrossTimerMode();
+  }
+
+  function savePendingCrossTime() {
+    if (pendingCrossTime === null) return;
+    crossTimes.unshift({time:pendingCrossTime, face:pendingCrossFace});
+    crossTimes = crossTimes.slice(0, 500);
+    writeStore("cubeRecallCrossTimesV1", crossTimes);
+    pendingCrossTime = null;
+    document.getElementById("crossTimerStatus").textContent = "Đã lưu thời gian Cross · scramble hiện tại vẫn được giữ.";
+    updateCrossTimerMode();
+    renderCrossTimerHistory();
+  }
+
+  function discardPendingCrossTime() {
+    if (pendingCrossTime === null) return;
+    pendingCrossTime = null;
+    document.getElementById("crossTimerStatus").textContent = "Đã bỏ lượt này · thời gian Cross không được lưu.";
+    updateCrossTimerMode();
+  }
+
+  function cancelCrossTimerArm() {
+    crossTimerKeyHeld = false;
+    crossTimerArmed = false;
+    if (crossTimerArmTimeout) window.clearTimeout(crossTimerArmTimeout);
+    crossTimerArmTimeout = null;
+    updateCrossTimerMode();
+  }
+
+  function clearCrossTimerHistory() {
+    if (!crossTimes.length || !window.confirm("Xóa toàn bộ lịch sử thời gian Cross?")) return;
+    crossTimes = [];
+    writeStore("cubeRecallCrossTimesV1", crossTimes);
+    document.getElementById("crossTimerReadout").textContent = "0.00";
+    document.getElementById("crossTimerStatus").textContent = "Đã xóa lịch sử thời gian Cross.";
+    renderCrossTimerHistory();
   }
 
   function updatePersonalStats() {
@@ -997,17 +1152,38 @@
 
   function setMainMode(mode) {
     var timerMode = mode === "timer";
+    var crossMode = mode === "cross";
+    var zbMode = mode === "zb";
+    if (currentView === "timer" && (timerRunning || pendingTime !== null) && !timerMode) {
+      document.getElementById("timerStatus").textContent = "Dừng và lưu hoặc bỏ lượt hiện tại trước khi đổi khu vực.";
+      return;
+    }
+    if (currentView === "cross" && (crossTimerRunning || pendingCrossTime !== null) && !crossMode) {
+      document.getElementById("crossTimerStatus").textContent = "Dừng và lưu hoặc bỏ lượt Cross hiện tại trước khi đổi khu vực.";
+      return;
+    }
     document.querySelectorAll(".main-mode-tab").forEach(function (tab) {
       var active = tab.dataset.mainMode === mode;
       tab.classList.toggle("active", active);
       tab.setAttribute("aria-selected", active ? "true" : "false");
     });
-    learningWorkspace.classList.toggle("hidden", timerMode);
+    learningWorkspace.classList.toggle("hidden", timerMode || crossMode || zbMode);
     timerView.classList.toggle("hidden", !timerMode);
+    crossPracticeView.classList.toggle("hidden", !crossMode);
+    zbModeView.classList.toggle("hidden", !zbMode);
     if (timerMode) {
+      if (currentView === "cross") cancelCrossTimerArm();
       currentView = "timer";
+    } else if (crossMode) {
+      if (currentView === "timer") cancelTimerArm();
+      currentView = "cross";
+    } else if (zbMode) {
+      if (currentView === "timer") cancelTimerArm();
+      if (currentView === "cross") cancelCrossTimerArm();
+      currentView = "zb";
     } else {
       if (currentView === "timer") cancelTimerArm();
+      if (currentView === "cross") cancelCrossTimerArm();
       setView(lastStudyView);
     }
   }
@@ -1262,10 +1438,32 @@
     newScramble();
     this.blur();
   });
+  document.getElementById("crossNewScramble").addEventListener("click", function () {
+    newCrossScramble();
+    this.blur();
+  });
+  document.getElementById("crossCopyScramble").addEventListener("click", function () {
+    copyText(crossScrambleMoves.join(" "));
+    var button = this;
+    button.textContent = "Đã sao chép ✓";
+    button.blur();
+    window.setTimeout(function () { if (document.body.contains(button)) button.textContent = "Sao chép"; }, 1200);
+  });
+  document.getElementById("crossColorSelect").addEventListener("change", function () {
+    resetCrossGuidance();
+    updateCrossTimerMode();
+  });
   document.getElementById("toggleCrossGuide").addEventListener("click", function () {
     setCrossGuideExpanded(!crossExpanded);
     this.blur();
   });
+  document.getElementById("crossTimerStart").addEventListener("click", function () {
+    if (crossTimerRunning) stopCrossTimer();
+    else startCrossTimer();
+  });
+  document.getElementById("savePendingCrossTime").addEventListener("click", savePendingCrossTime);
+  document.getElementById("discardPendingCrossTime").addEventListener("click", discardPendingCrossTime);
+  document.getElementById("clearCrossHistory").addEventListener("click", clearCrossTimerHistory);
   document.getElementById("saveScramble").addEventListener("click", function () {
     saveCurrentScramble(this);
     this.blur();
@@ -1395,6 +1593,27 @@
       event.preventDefault();
       document.getElementById("searchInput").focus();
     }
+    if (currentView === "cross" && event.code === "Space") {
+      var crossActiveTag = document.activeElement.tagName;
+      if (["INPUT","SELECT","TEXTAREA","A"].indexOf(crossActiveTag) !== -1 || (crossActiveTag === "BUTTON" && document.activeElement.id !== "crossTimerStart")) return;
+      event.preventDefault();
+      if (crossTimerRunning) {
+        if (!event.repeat) stopCrossTimer();
+        return;
+      }
+      if (pendingCrossTime !== null || timerRunning || pendingTime !== null) return;
+      if (event.repeat || crossTimerKeyHeld) return;
+      crossTimerKeyHeld = true;
+      crossTimerArmed = false;
+      updateCrossTimerMode();
+      crossTimerArmTimeout = window.setTimeout(function () {
+        if (!crossTimerKeyHeld || crossTimerRunning) return;
+        crossTimerArmed = true;
+        updateCrossTimerMode();
+        document.getElementById("crossTimerStatus").textContent = "Đã sẵn sàng · thả Space để bắt đầu Cross.";
+      }, 300);
+      return;
+    }
     if (currentView === "timer" && event.code === "Space") {
       var activeTag = document.activeElement.tagName;
       var focusedTimerTab = activeTag === "BUTTON" && document.activeElement.dataset.mainMode === "timer";
@@ -1437,7 +1656,16 @@
   });
 
   document.addEventListener("keyup", function (event) {
-    if (event.code !== "Space" || !timerKeyHeld) return;
+    if (event.code !== "Space") return;
+    if (crossTimerKeyHeld) {
+      event.preventDefault();
+      var shouldStartCross = crossTimerArmed && currentView === "cross" && !crossTimerRunning;
+      cancelCrossTimerArm();
+      if (shouldStartCross) startCrossTimer();
+      else if (currentView === "cross" && !crossTimerRunning) document.getElementById("crossTimerStatus").textContent = "Giữ Space lâu hơn một chút, hoặc bấm nút để bắt đầu.";
+      return;
+    }
+    if (!timerKeyHeld) return;
     event.preventDefault();
     var shouldStart = timerArmed && currentView === "timer" && !timerRunning;
     cancelTimerArm();
@@ -1445,13 +1673,475 @@
     else if (currentView === "timer" && !timerRunning) document.getElementById("timerStatus").textContent = "Giữ Space lâu hơn một chút, hoặc bấm nút để bắt đầu.";
   });
 
+  var ZB_SETS = window.ZB_DATA || {zbll:[],zbls:[]};
+  var ZB_FAMILIES = {U:"U",L:"L",T:"T",Pi:"Pi",S:"S",AS:"Anti-Sune",H:"H"};
+  var zbSet = "zbll";
+  var zbView = "learn";
+  var zbGroup = "all";
+  var zbFormulaVisible = true;
+  var zbShown = 36;
+  var zbFlashDeck = [];
+  var zbFlashIndex = 0;
+  var zbFlashFlipped = false;
+  var zbQuiz = null;
+  var zbFullRound = null;
+  var zbMastered = readStore("cubeRecallZbMasteredV1", {zbll:[],zbls:[]});
+  if (!zbMastered || !Array.isArray(zbMastered.zbll) || !Array.isArray(zbMastered.zbls)) zbMastered = {zbll:[],zbls:[]};
+
+  function zbItemsForSet(set) {
+    return (set === "zbls" ? ZB_SETS.zbls : ZB_SETS.zbll).slice();
+  }
+
+  function zbSetTitle(set) {
+    return set === "zbls" ? "ZBLS" : "ZBLL";
+  }
+
+  function zbFamilyLabel(item, set) {
+    return set === "zbls" ? "Cặp F2L cuối · nhóm " + item.f2l : (ZB_FAMILIES[item.oll] || item.oll) + " · COLL " + item.coll;
+  }
+
+  function zbCaseLabel(item, set) {
+    return set === "zbls" ? "ZBLS · F2L " + item.f2l + " · case " + item.index : "ZBLL · " + item.id;
+  }
+
+  function zbCaseGroup(item, set) {
+    return set === "zbls" ? String(item.f2l) : item.oll;
+  }
+
+  function zbIsMastered(item, set) {
+    return zbMastered[set].indexOf(item.id) !== -1;
+  }
+
+  function zbToggleMaster(item, set) {
+    var index = zbMastered[set].indexOf(item.id);
+    if (index === -1) zbMastered[set].push(item.id);
+    else zbMastered[set].splice(index, 1);
+    writeStore("cubeRecallZbMasteredV1", zbMastered);
+    renderZbProgress();
+    renderZbLearn();
+    if (zbView === "flashcards") renderZbFlashcard();
+  }
+
+  function renderZbProgress() {
+    if (zbSet === "full") return;
+    var items = zbItemsForSet(zbSet);
+    var count = zbMastered[zbSet].length;
+    document.getElementById("zbProgressLabel").textContent = "Đã thuộc · " + zbSetTitle(zbSet);
+    document.getElementById("zbProgressCount").textContent = count + " / " + items.length;
+    document.getElementById("zbProgressFill").style.width = (items.length ? Math.min(100, count / items.length * 100) : 0) + "%";
+  }
+
+  function cloneZbStickers(stickers) {
+    return stickers.map(function (sticker) {
+      return {position:sticker.position.slice(),normal:sticker.normal.slice(),color:sticker.color};
+    });
+  }
+
+  function zbCenterSignature(stickers) {
+    return ["U","L","F","R","B","D"].map(function (face) {
+      var normal = FACE_NORMALS[face];
+      var center = stickers.find(function (sticker) {
+        return sticker.position[0] === 0 && sticker.position[1] === 0 && sticker.position[2] === 0 && sticker.normal[0] === normal[0] && sticker.normal[1] === normal[1] && sticker.normal[2] === normal[2];
+      });
+      return center ? center.color : "?";
+    }).join("|");
+  }
+
+  function normalizeZbOrientation(stickers) {
+    var target = createSolvedStickers();
+    applyScrambleMove(target, "z2");
+    var targetSignature = zbCenterSignature(target);
+    var queue = [stickers];
+    var seen = {};
+    while (queue.length) {
+      var state = queue.shift();
+      var signature = zbCenterSignature(state);
+      if (signature === targetSignature) return state;
+      if (seen[signature]) continue;
+      seen[signature] = true;
+      ["x","x'","y","y'"].forEach(function (rotation) {
+        var next = cloneZbStickers(state);
+        applyScrambleMove(next, rotation);
+        var nextSignature = zbCenterSignature(next);
+        if (!seen[nextSignature]) queue.push(next);
+      });
+    }
+    return stickers;
+  }
+
+  function zbStateFromSetup(setup) {
+    var stickers = createSolvedStickers();
+    applyScrambleMove(stickers, "z2");
+    var moves = String(setup || "").match(/[URFDLBMESxyzurfdlb](?:w)?(?:2)?'?/g) || [];
+    moves.forEach(function (move) { applyScrambleMove(stickers, move); });
+    return normalizeZbOrientation(stickers);
+  }
+
+  function zbStickerMarkup(color) {
+    return '<span class="zb-sticker" style="--sticker-color:' + color + '"></span>';
+  }
+
+  function zbDiagramMarkupFromState(stickers, set) {
+    if (set === "zbll") {
+      var top = getScrambledFace(stickers, "U");
+      var sideFaces = ["F","R","B","L"];
+      return '<div class="zb-case-diagram zbll-diagram"><div class="zb-diagram-top" data-face="U">' + top.map(zbStickerMarkup).join("") + '</div><div class="zb-side-strip">' + sideFaces.map(function (face) {
+        return '<div class="zb-side-row" data-face="' + face + '">' + getScrambledFace(stickers, face).slice(0,3).map(zbStickerMarkup).join("") + '</div>';
+      }).join("") + '</div><div class="zb-diagram-caption">U · hàng trên F / R / B / L</div></div>';
+    }
+    return '<div class="zb-case-diagram zb-net-diagram">' + ["U","L","F","R","B","D"].map(function (face) {
+      return '<div class="zb-net-face" data-face="' + face + '">' + getScrambledFace(stickers, face).map(zbStickerMarkup).join("") + '</div>';
+    }).join("") + '</div>';
+  }
+
+  function zbDiagramMarkup(item, set) {
+    var setup = invertAlgorithm(item.algs[0]);
+    return zbDiagramMarkupFromState(zbStateFromSetup(setup), set);
+  }
+
+  function renderZbFilters() {
+    var select = document.getElementById("zbGroupFilter");
+    var groups = [];
+    if (zbSet === "zbll") {
+      ["U","L","T","Pi","S","AS","H"].forEach(function (key) {
+        if (ZB_SETS.zbll.some(function (item) { return item.oll === key; })) groups.push({value:key,label:(ZB_FAMILIES[key] || key) + " · " + ZB_SETS.zbll.filter(function (item) { return item.oll === key; }).length});
+      });
+      document.getElementById("zbFilterLabel").textContent = "NHÓM ZBLL";
+      document.getElementById("zbImageHelp").textContent = "Hình gồm mặt U và hàng trên của bốn mặt bên để phân biệt cả hướng lẫn vị trí các mảnh.";
+    } else {
+      var lastSlotGroups = Array.from(new Set(ZB_SETS.zbls.map(function (item) { return item.f2l; }))).sort(function (a,b) { return a-b; });
+      lastSlotGroups.forEach(function (key) { groups.push({value:String(key),label:"F2L case " + String(key).padStart(2,"0")}); });
+      document.getElementById("zbFilterLabel").textContent = "CASE F2L CUỐI";
+      document.getElementById("zbImageHelp").textContent = "Lưới sáu mặt cho thấy cặp F2L cuối cùng và hướng các cạnh tầng trên.";
+    }
+    select.innerHTML = '<option value="all">Tất cả nhóm (' + zbItemsForSet(zbSet).length + ')</option>' + groups.map(function (group) {
+      return '<option value="' + escapeHTML(group.value) + '">' + escapeHTML(group.label) + '</option>';
+    }).join("");
+    select.value = "all";
+    zbGroup = "all";
+  }
+
+  function getFilteredZbItems() {
+    var query = document.getElementById("zbSearch").value.trim().toLowerCase();
+    return zbItemsForSet(zbSet).filter(function (item) {
+      if (zbGroup !== "all" && zbCaseGroup(item, zbSet) !== zbGroup) return false;
+      if (!query) return true;
+      return [zbCaseLabel(item, zbSet),zbFamilyLabel(item, zbSet),item.id].concat(item.algs).join(" ").toLowerCase().indexOf(query) !== -1;
+    });
+  }
+
+  function renderZbCard(item) {
+    var set = zbSet;
+    var algs = Array.isArray(item.algs) ? item.algs : [];
+    var label = zbCaseLabel(item, set);
+    var hiddenClass = zbFormulaVisible ? "" : " is-masked";
+    var mastered = zbIsMastered(item, set);
+    var alternatives = algs.slice(1).map(function (alg, index) {
+      return '<div class="zb-alt-alg"><span>Phương án ' + (index + 2) + '</span><code class="' + (zbFormulaVisible ? "" : "is-masked") + '">' + escapeHTML(alg) + '</code><button class="text-button" type="button" data-zb-copy="' + escapeHTML(alg) + '">Sao chép</button></div>';
+    }).join("");
+    return '<article class="zb-case-card"><div class="zb-card-visual">' + zbDiagramMarkup(item, set) + '<span class="zb-case-badge">' + (set === "zbll" ? escapeHTML(item.oll) : "ZBLS") + '</span></div><div class="zb-card-body"><div class="zb-card-title"><div><b>' + escapeHTML(label) + '</b><small>' + escapeHTML(zbFamilyLabel(item, set)) + '</small></div><button class="zb-master-button' + (mastered ? ' is-mastered' : '') + '" type="button" data-zb-master="' + escapeHTML(item.id) + '" aria-label="' + (mastered ? 'Bỏ đánh dấu đã thuộc' : 'Đánh dấu đã thuộc') + '">' + (mastered ? '✓ Đã thuộc' : '+ Đã thuộc') + '</button></div><code class="zb-card-alg' + hiddenClass + '">' + escapeHTML(algs[0] || "Chưa có công thức") + '</code><div class="zb-card-actions"><button class="text-button" type="button" data-zb-copy="' + escapeHTML(algs[0] || "") + '">Sao chép công thức</button>' + (alternatives ? '<details class="zb-alternatives"><summary>' + (algs.length - 1) + ' cách khác</summary>' + alternatives + '</details>' : '') + '</div><details class="zb-setup-details"><summary>Setup case trên cube thật</summary><code>' + escapeHTML(invertAlgorithm(algs[0] || "")) + '</code><button class="text-button" type="button" data-zb-copy="' + escapeHTML(invertAlgorithm(algs[0] || "")) + '">Sao chép setup</button></details></div></article>';
+  }
+
+  function renderZbLearn() {
+    if (zbSet === "full" || !document.getElementById("zbCaseGrid")) return;
+    var list = getFilteredZbItems();
+    var shown = list.slice(0, zbShown);
+    document.getElementById("zbResults").textContent = list.length + " / " + zbItemsForSet(zbSet).length + " case";
+    document.getElementById("zbCaseGrid").innerHTML = shown.map(renderZbCard).join("");
+    document.getElementById("zbEmpty").classList.toggle("hidden", !!list.length);
+    var loadMore = document.getElementById("zbLoadMore");
+    loadMore.classList.toggle("hidden", list.length <= shown.length);
+    loadMore.textContent = "Tải thêm " + Math.min(36, list.length - shown.length) + " case";
+    document.getElementById("zbToggleFormulas").textContent = zbFormulaVisible ? "Ẩn công thức" : "Hiện công thức";
+    renderZbProgress();
+  }
+
+  function setZbSet(set) {
+    zbSet = set;
+    document.querySelectorAll("[data-zb-set]").forEach(function (tab) {
+      var active = tab.dataset.zbSet === set;
+      tab.classList.toggle("active", active);
+      tab.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    var full = set === "full";
+    document.getElementById("zbStudyWorkspace").classList.toggle("hidden", full);
+    document.getElementById("zbFullPanel").classList.toggle("hidden", !full);
+    if (full) {
+      renderZbProgress();
+      createZbFullRound();
+      return;
+    }
+    zbShown = 36;
+    document.getElementById("zbSearch").value = "";
+    renderZbFilters();
+    setZbView("learn");
+    renderZbLearn();
+    rebuildZbFlashDeck(false);
+    showZbQuizSetup();
+  }
+
+  function setZbView(view) {
+    zbView = view;
+    document.querySelectorAll("[data-zb-view]").forEach(function (tab) {
+      var active = tab.dataset.zbView === view;
+      tab.classList.toggle("active", active);
+      tab.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    document.getElementById("zbLearnPanel").classList.toggle("hidden", view !== "learn");
+    document.getElementById("zbFlashPanel").classList.toggle("hidden", view !== "flashcards");
+    document.getElementById("zbQuizPanel").classList.toggle("hidden", view !== "quiz");
+    if (view === "flashcards" && !zbFlashDeck.length) rebuildZbFlashDeck(false);
+    if (view === "quiz" && !zbQuiz) showZbQuizSetup();
+  }
+
+  function rebuildZbFlashDeck(randomize) {
+    zbFlashDeck = getFilteredZbItems();
+    if (randomize) zbFlashDeck = shuffle(zbFlashDeck);
+    zbFlashIndex = 0;
+    zbFlashFlipped = false;
+    renderZbFlashcard();
+  }
+
+  function renderZbFlashcard() {
+    var card = document.getElementById("zbFlashCard");
+    if (!card || !zbFlashDeck.length || zbSet === "full") return;
+    var item = zbFlashDeck[zbFlashIndex];
+    var set = zbSet;
+    card.classList.toggle("is-flipped", zbFlashFlipped);
+    card.setAttribute("aria-pressed", zbFlashFlipped ? "true" : "false");
+    document.getElementById("zbFlashSetLabel").textContent = zbSetTitle(set) + " · HÌNH CASE";
+    document.getElementById("zbFlashDiagram").innerHTML = zbDiagramMarkup(item, set);
+    document.getElementById("zbFlashCaseLabel").textContent = zbCaseLabel(item, set);
+    document.getElementById("zbFlashGroupLabel").textContent = zbFamilyLabel(item, set);
+    document.getElementById("zbFlashFormula").textContent = item.algs.join("\n\n");
+    document.getElementById("zbFlashPosition").textContent = String(zbFlashIndex + 1).padStart(2,"0") + " / " + zbFlashDeck.length;
+    document.getElementById("zbFlashRemaining").textContent = zbFlashDeck.length + " thẻ";
+    document.getElementById("zbFlashProgressFill").style.width = ((zbFlashIndex + 1) / zbFlashDeck.length * 100) + "%";
+    document.getElementById("zbFlashMaster").textContent = zbIsMastered(item, set) ? "✓ Đã thuộc" : "+ Đã thuộc";
+  }
+
+  function moveZbFlashcard(delta) {
+    if (!zbFlashDeck.length) return;
+    zbFlashIndex = (zbFlashIndex + delta + zbFlashDeck.length) % zbFlashDeck.length;
+    zbFlashFlipped = false;
+    renderZbFlashcard();
+  }
+
+  function showZbQuizSetup() {
+    zbQuiz = null;
+    document.getElementById("zbQuizSetup").classList.remove("hidden");
+    document.getElementById("zbQuizRun").classList.add("hidden");
+    document.getElementById("zbQuizSummary").classList.add("hidden");
+  }
+
+  function startZbQuiz() {
+    var pool = shuffle(getFilteredZbItems());
+    if (!pool.length) return;
+    var countValue = document.getElementById("zbQuizCount").value;
+    var count = countValue === "all" ? pool.length : Math.min(Number(countValue) || 20, pool.length);
+    zbQuiz = {items:pool.slice(0,count),index:0,score:0,answered:false,kind:document.getElementById("zbQuizKind").value,wrong:[]};
+    document.getElementById("zbQuizSetup").classList.add("hidden");
+    document.getElementById("zbQuizSummary").classList.add("hidden");
+    document.getElementById("zbQuizRun").classList.remove("hidden");
+    renderZbQuizQuestion();
+  }
+
+  function renderZbQuizQuestion() {
+    if (!zbQuiz) return;
+    var item = zbQuiz.items[zbQuiz.index];
+    var set = zbSet;
+    document.getElementById("zbQuizPosition").textContent = "Câu " + (zbQuiz.index + 1) + " / " + zbQuiz.items.length;
+    document.getElementById("zbQuizScore").textContent = zbQuiz.score;
+    document.getElementById("zbQuizMeter").style.width = (zbQuiz.index / zbQuiz.items.length * 100) + "%";
+    document.getElementById("zbQuizDiagram").innerHTML = zbDiagramMarkup(item, set);
+    document.getElementById("zbQuizSetLabel").textContent = zbSetTitle(set) + " · " + zbFamilyLabel(item, set);
+    var options = [];
+    if (zbQuiz.kind === "formula") {
+      var correctFormula = item.algs[0];
+      var distractors = shuffle(zbItemsForSet(set).filter(function (candidate) { return candidate.id !== item.id && candidate.algs[0] !== correctFormula; })).slice(0,3);
+      options = [{key:item.id,text:correctFormula,correct:true}].concat(distractors.map(function (candidate) { return {key:candidate.id,text:candidate.algs[0],correct:false}; }));
+      document.getElementById("zbQuizPrompt").textContent = "Chọn công thức đúng với hình.";
+    } else {
+      var wrongCases = shuffle(zbItemsForSet(set).filter(function (candidate) { return candidate.id !== item.id; })).slice(0,3);
+      options = [{key:item.id,text:zbCaseLabel(item,set),correct:true}].concat(wrongCases.map(function (candidate) { return {key:candidate.id,text:zbCaseLabel(candidate,set),correct:false}; }));
+      document.getElementById("zbQuizPrompt").textContent = "Case nào đang xuất hiện?";
+    }
+    options = shuffle(options);
+    var grid = document.getElementById("zbQuizOptions");
+    grid.innerHTML = options.map(function (option,index) {
+      return '<button class="zb-quiz-option" type="button" data-zb-option="' + index + '" data-zb-answer="' + escapeHTML(option.key) + '" data-zb-correct="' + option.correct + '"><span>' + (index + 1) + '</span><code>' + escapeHTML(option.text) + '</code></button>';
+    }).join("");
+    grid.dataset.correct = item.id;
+    document.getElementById("zbQuizFeedback").classList.add("hidden");
+    document.getElementById("zbQuizNext").classList.add("hidden");
+    document.getElementById("zbQuizStatus").textContent = "Chọn một đáp án.";
+    zbQuiz.answered = false;
+  }
+
+  function chooseZbAnswer(button) {
+    if (!zbQuiz || zbQuiz.answered) return;
+    zbQuiz.answered = true;
+    var correct = button.dataset.zbCorrect === "true";
+    if (correct) zbQuiz.score += 1;
+    else zbQuiz.wrong.push(zbQuiz.items[zbQuiz.index]);
+    document.querySelectorAll(".zb-quiz-option").forEach(function (option) {
+      option.disabled = true;
+      if (option.dataset.zbCorrect === "true") option.classList.add("is-correct");
+      else if (option === button) option.classList.add("is-wrong");
+    });
+    var item = zbQuiz.items[zbQuiz.index];
+    var feedback = document.getElementById("zbQuizFeedback");
+    feedback.innerHTML = (correct ? '<b>Chính xác ✓</b>' : '<b>Chưa đúng.</b> Đáp án: <strong>' + escapeHTML(zbCaseLabel(item,zbSet)) + '</strong>') + '<code>' + escapeHTML(item.algs[0]) + '</code>';
+    feedback.classList.remove("hidden");
+    document.getElementById("zbQuizStatus").textContent = correct ? "Đúng rồi, tiếp tục nhé." : "Ghi nhớ case này rồi sang câu tiếp.";
+    document.getElementById("zbQuizNext").textContent = zbQuiz.index + 1 >= zbQuiz.items.length ? "Xem kết quả →" : "Câu tiếp →";
+    document.getElementById("zbQuizNext").classList.remove("hidden");
+  }
+
+  function nextZbQuestion() {
+    if (!zbQuiz) return;
+    zbQuiz.index += 1;
+    if (zbQuiz.index >= zbQuiz.items.length) {
+      showZbQuizSummary();
+      return;
+    }
+    renderZbQuizQuestion();
+  }
+
+  function showZbQuizSummary() {
+    var summary = document.getElementById("zbQuizSummary");
+    document.getElementById("zbQuizRun").classList.add("hidden");
+    summary.classList.remove("hidden");
+    var percent = Math.round(zbQuiz.score / zbQuiz.items.length * 100);
+    summary.innerHTML = '<div class="eyebrow"><span class="eyebrow-line"></span> KẾT QUẢ LUYỆN ZB</div><strong>' + zbQuiz.score + ' / ' + zbQuiz.items.length + '</strong><p>' + percent + '% câu đúng' + (zbQuiz.wrong.length ? ' · ' + zbQuiz.wrong.length + ' case nên ôn lại' : ' · hoàn hảo!') + '</p>' + (zbQuiz.wrong.length ? '<div class="zb-wrong-review">' + zbQuiz.wrong.slice(0,12).map(function (item) { return '<span>' + escapeHTML(zbCaseLabel(item,zbSet)) + '</span>'; }).join("") + (zbQuiz.wrong.length > 12 ? '<small>và ' + (zbQuiz.wrong.length - 12) + ' case khác</small>' : '') + '</div>' : '') + '<button class="button button-primary" id="zbRetryQuiz" type="button">Luyện lượt mới ↻</button>';
+    document.getElementById("zbRetryQuiz").addEventListener("click", startZbQuiz);
+  }
+
+  function createZbFullRound() {
+    var zblsItems = ZB_SETS.zbls;
+    var zbllItems = ZB_SETS.zbll;
+    if (!zblsItems.length || !zbllItems.length) return;
+    var zbls = zblsItems[Math.floor(Math.random() * zblsItems.length)];
+    var zbll = zbllItems[Math.floor(Math.random() * zbllItems.length)];
+    var zblsAlg = zbls.algs[0];
+    var zbllAlg = zbll.algs[0];
+    var setup = invertAlgorithm(zbllAlg) + " " + invertAlgorithm(zblsAlg);
+    zbFullRound = {zbls:zbls,zbll:zbll,zblsAlg:zblsAlg,zbllAlg:zbllAlg,setup:setup};
+    document.getElementById("zbFullZblsLabel").textContent = zbCaseLabel(zbls,"zbls");
+    document.getElementById("zbFullZbllLabel").textContent = zbCaseLabel(zbll,"zbll");
+    document.getElementById("zbFullDiagram").innerHTML = zbDiagramMarkupFromState(zbStateFromSetup(setup),"full");
+    document.getElementById("zbFullSetup").textContent = setup;
+    document.getElementById("zbFullSetup").classList.add("hidden");
+    document.getElementById("zbShowFullSetup").textContent = "Hiện chuỗi setup";
+    document.getElementById("zbFullZblsFormula").textContent = zblsAlg;
+    document.getElementById("zbFullZblsFormula").classList.add("hidden");
+    document.getElementById("zbFullZbllFormula").textContent = zbllAlg;
+    document.getElementById("zbFullZbllFormula").classList.add("hidden");
+    document.getElementById("zbFullStep1").classList.add("active");
+    document.getElementById("zbFullStep2").classList.add("hidden");
+    document.getElementById("zbContinueFull").disabled = true;
+    document.getElementById("zbRevealZbls").textContent = "Hiện công thức ZBLS";
+    document.getElementById("zbRevealZbll").textContent = "Hiện công thức ZBLL";
+    document.getElementById("zbFullZbllDiagram").innerHTML = zbDiagramMarkupFromState(zbStateFromSetup(invertAlgorithm(zbllAlg)),"zbll");
+  }
+
+  function changeZbSetFromTab(event) {
+    var tab = event.target.closest("[data-zb-set]");
+    if (tab) setZbSet(tab.dataset.zbSet);
+  }
+
+  function changeZbViewFromTab(event) {
+    var tab = event.target.closest("[data-zb-view]");
+    if (tab) setZbView(tab.dataset.zbView);
+  }
+
+  document.querySelectorAll("[data-zb-set]").forEach(function (tab) { tab.addEventListener("click", changeZbSetFromTab); });
+  document.querySelectorAll("[data-zb-view]").forEach(function (tab) { tab.addEventListener("click", changeZbViewFromTab); });
+  document.getElementById("zbSearch").addEventListener("input", function () { zbShown = 36; renderZbLearn(); rebuildZbFlashDeck(false); });
+  document.getElementById("zbGroupFilter").addEventListener("change", function () { zbGroup = this.value; zbShown = 36; renderZbLearn(); rebuildZbFlashDeck(false); });
+  document.getElementById("zbToggleFormulas").addEventListener("click", function () { zbFormulaVisible = !zbFormulaVisible; renderZbLearn(); });
+  document.getElementById("zbLoadMore").addEventListener("click", function () { zbShown += 36; renderZbLearn(); });
+  document.getElementById("zbCaseGrid").addEventListener("click", function (event) {
+    var masterButton = event.target.closest("[data-zb-master]");
+    if (masterButton) {
+      var item = zbItemsForSet(zbSet).find(function (caseItem) { return caseItem.id === masterButton.dataset.zbMaster; });
+      if (item) zbToggleMaster(item,zbSet);
+      return;
+    }
+    var copyButton = event.target.closest("[data-zb-copy]");
+    if (copyButton) {
+      copyText(copyButton.dataset.zbCopy);
+      var oldText = copyButton.textContent;
+      copyButton.textContent = "Đã sao chép ✓";
+      window.setTimeout(function () { if (document.body.contains(copyButton)) copyButton.textContent = oldText; }, 1100);
+    }
+  });
+  document.getElementById("zbShuffleFlash").addEventListener("click", function () { rebuildZbFlashDeck(true); });
+  document.getElementById("zbFlashCard").addEventListener("click", function () { zbFlashFlipped = !zbFlashFlipped; renderZbFlashcard(); });
+  document.getElementById("zbFlashReveal").addEventListener("click", function () { zbFlashFlipped = !zbFlashFlipped; renderZbFlashcard(); });
+  document.getElementById("zbFlashPrevious").addEventListener("click", function () { moveZbFlashcard(-1); });
+  document.getElementById("zbFlashNext").addEventListener("click", function () { moveZbFlashcard(1); });
+  document.getElementById("zbFlashMaster").addEventListener("click", function () {
+    if (zbFlashDeck[zbFlashIndex]) zbToggleMaster(zbFlashDeck[zbFlashIndex],zbSet);
+  });
+  document.getElementById("zbStartQuiz").addEventListener("click", startZbQuiz);
+  document.getElementById("zbQuitQuiz").addEventListener("click", showZbQuizSetup);
+  document.getElementById("zbQuizOptions").addEventListener("click", function (event) {
+    var button = event.target.closest("[data-zb-option]");
+    if (button) chooseZbAnswer(button);
+  });
+  document.getElementById("zbQuizNext").addEventListener("click", nextZbQuestion);
+  document.getElementById("zbNewFull").addEventListener("click", createZbFullRound);
+  document.getElementById("zbCopyFullSetup").addEventListener("click", function () {
+    if (!zbFullRound) return;
+    copyText(zbFullRound.setup);
+    this.textContent = "Đã sao chép ✓";
+    var button = this;
+    window.setTimeout(function () { if (document.body.contains(button)) button.textContent = "Sao chép"; }, 1100);
+  });
+  document.getElementById("zbShowFullSetup").addEventListener("click", function () {
+    var setup = document.getElementById("zbFullSetup");
+    var hidden = setup.classList.toggle("hidden");
+    this.textContent = hidden ? "Hiện chuỗi setup" : "Ẩn chuỗi setup";
+  });
+  document.getElementById("zbRevealZbls").addEventListener("click", function () {
+    document.getElementById("zbFullZblsFormula").classList.remove("hidden");
+    document.getElementById("zbContinueFull").disabled = false;
+    this.textContent = "Đã hiện công thức ✓";
+  });
+  document.getElementById("zbContinueFull").addEventListener("click", function () {
+    document.getElementById("zbFullStep1").classList.remove("active");
+    document.getElementById("zbFullStep2").classList.remove("hidden");
+    document.getElementById("zbFullStep2").classList.add("active");
+  });
+  document.getElementById("zbRevealZbll").addEventListener("click", function () {
+    document.getElementById("zbFullZbllFormula").classList.remove("hidden");
+    this.textContent = "Đã hiện công thức ✓";
+  });
+  document.addEventListener("keydown", function (event) {
+    if (currentView !== "zb" || zbView !== "flashcards") return;
+    if (event.target.tagName === "INPUT" || event.target.tagName === "SELECT") return;
+    if (event.key === "ArrowLeft") { event.preventDefault(); moveZbFlashcard(-1); }
+    else if (event.key === "ArrowRight") { event.preventDefault(); moveZbFlashcard(1); }
+    else if (event.code === "Space") { event.preventDefault(); zbFlashFlipped = !zbFlashFlipped; renderZbFlashcard(); }
+  });
+
+  renderZbFilters();
+  renderZbLearn();
+  rebuildZbFlashDeck(false);
+  renderZbProgress();
+  createZbFullRound();
+
   renderGroupFilters();
   renderLearn();
   renderFlashGroupSelect();
   rebuildFlashDeck(false);
   newScramble();
+  newCrossScramble();
   renderTimerStats();
+  renderCrossTimerHistory();
   renderSavedScrambles();
   updateTimerMode();
+  updateCrossTimerMode();
   updatePersonalStats();
 })();

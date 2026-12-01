@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f6f1">
-  <meta name="description" content="Học công thức OLL, PLL với flashcard, scramble 3x3 có hình và timer lưu thời gian giải.">
+  <meta name="description" content="Học OLL, PLL và ZB Method bằng hình case, flashcard và bài kiểm tra; luyện Cross và timer 3×3.">
   <title>Cube Recall — Học & luyện Rubik CFOP</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -25,7 +25,7 @@
       <div class="hero-copy">
         <div class="eyebrow"><span class="eyebrow-line"></span> RUBIK 3×3 · CFOP</div>
         <h1>Nhớ công thức.<br><span>Nhìn là nhận ra.</span></h1>
-        <p class="hero-description">Ôn OLL, PLL bằng hình và flashcard; luyện giải với scramble 3×3 có hình trạng thái cùng đồng hồ bấm giờ.</p>
+        <p class="hero-description">Ôn OLL, PLL bằng hình và flashcard; luyện Cross riêng hoặc giải với scramble 3×3 có hình và đồng hồ bấm giờ.</p>
         <div class="hero-actions">
           <button class="button button-primary" id="heroStart" type="button">Bắt đầu kiểm tra <span aria-hidden="true">↗</span></button>
           <button class="text-button" id="heroLearn" type="button">Xem bộ công thức <span aria-hidden="true">↓</span></button>
@@ -73,6 +73,16 @@
         <button class="main-mode-tab" type="button" role="tab" aria-selected="false" data-main-mode="timer">
           <span class="main-mode-icon main-mode-icon-timer" aria-hidden="true">⏱</span>
           <span><strong>Scramble + Timer</strong><small>Tạo scramble, xem hình và bấm giờ giải</small></span>
+          <span class="main-mode-arrow" aria-hidden="true">↗</span>
+        </button>
+        <button class="main-mode-tab" type="button" role="tab" aria-selected="false" data-main-mode="cross">
+          <span class="main-mode-icon main-mode-icon-cross" aria-hidden="true">✚</span>
+          <span><strong>Luyện Cross</strong><small>Tập Cross riêng với scramble, lời giải và timer</small></span>
+          <span class="main-mode-arrow" aria-hidden="true">↗</span>
+        </button>
+        <button class="main-mode-tab" type="button" role="tab" aria-selected="false" data-main-mode="zb">
+          <span class="main-mode-icon main-mode-icon-zb" aria-hidden="true">ZB</span>
+          <span><strong>ZB Method</strong><small>Học ZBLL, ZBLS và luyện Full ZB</small></span>
           <span class="main-mode-arrow" aria-hidden="true">↗</span>
         </button>
       </div>
@@ -239,14 +249,6 @@
                 </div>
               </div>
               <p class="scramble-footnote">Lưới 2D hiển thị đủ sáu mặt; mặt U ở trên, mặt F hướng về phía người giải.</p>
-              <section class="cross-guide" aria-label="Hướng dẫn tạo Cross">
-                <div class="cross-guide-heading">
-                  <div><span class="panel-kicker">LUYỆN CROSS</span><strong>Tạo Cross ngắn nhất</strong></div>
-                  <button class="button button-soft button-small" id="toggleCrossGuide" type="button" aria-expanded="false" aria-controls="crossGuideResults">Hiện lời giải Cross</button>
-                </div>
-                <p class="cross-guide-status" id="crossGuideStatus" aria-live="polite">Scramble và hình vẫn giữ hướng chuẩn U trắng, F xanh lá. Bấm nút để xem lời giải Cross ngắn nhất cho cả 6 màu, với màu cần giải đặt ở D.</p>
-                <div class="cross-solution-grid hidden" id="crossGuideResults"></div>
-              </section>
             </section>
             <section class="timer-panel" id="timerPanel" aria-label="Đồng hồ và kết quả">
               <div class="timer-panel-kicker"><span class="status-dot"></span> ĐỒNG HỒ 3×3</div>
@@ -270,6 +272,150 @@
               </div>
             </section>
           </div>
+        </section>
+        <section class="cross-practice-view hidden" id="crossPracticeView" aria-label="Luyện Cross độc lập">
+          <div class="cross-practice-heading">
+            <div>
+              <div class="eyebrow"><span class="eyebrow-line"></span> LUYỆN RIÊNG BƯỚC CROSS</div>
+              <h3>Nhìn scramble. Tìm Cross.</h3>
+              <p>Tự tìm cách giải trước, sau đó mở lời giải ngắn nhất để so sánh.</p>
+            </div>
+            <label class="cross-color-picker" for="crossColorSelect">
+              <span>MÀU CROSS CẦN GIẢI</span>
+              <select id="crossColorSelect" aria-label="Chọn màu Cross cần giải">
+                <option value="U">Trắng · đưa tâm xuống D</option>
+                <option value="D">Vàng · đang ở D</option>
+                <option value="F">Xanh lá · đưa tâm xuống D</option>
+                <option value="B">Xanh dương · đưa tâm xuống D</option>
+                <option value="L">Cam · đưa tâm xuống D</option>
+                <option value="R">Đỏ · đưa tâm xuống D</option>
+                <option value="all">Tất cả 6 màu</option>
+              </select>
+            </label>
+          </div>
+          <div class="cross-practice-layout">
+            <section class="cross-practice-card cross-practice-scramble" aria-label="Scramble luyện Cross">
+              <div class="scramble-panel-head">
+                <div><span class="panel-kicker">SCRAMBLE LUYỆN CROSS</span><span class="scramble-length" id="crossScrambleLength">— bước</span></div>
+                <div class="scramble-actions">
+                  <button class="button button-quiet button-small" id="crossCopyScramble" type="button">Sao chép</button>
+                  <button class="button button-soft button-small" id="crossNewScramble" type="button">Scramble mới <span aria-hidden="true">⤨</span></button>
+                </div>
+              </div>
+              <div class="scramble-sequence" id="crossScrambleSequence" aria-live="polite"></div>
+              <div class="cube-net-wrap">
+                <div class="cube-net" id="crossCubeNet" role="img" aria-label="Hình trạng thái khối Rubik cho scramble luyện Cross"></div>
+                <div class="cube-key" aria-label="Màu các mặt khối Rubik">
+                  <span><i class="key-U"></i>U</span><span><i class="key-L"></i>L</span><span><i class="key-F"></i>F</span><span><i class="key-R"></i>R</span><span><i class="key-B"></i>B</span><span><i class="key-D"></i>D</span>
+                </div>
+              </div>
+              <p class="scramble-footnote">Scramble và hình luôn theo hướng chuẩn U trắng, F xanh lá. Khi giải, giữ tâm màu Cross ở D và đặt tâm được ghi trong lời giải hướng về F.</p>
+            </section>
+            <div class="cross-practice-side">
+              <section class="cross-practice-card cross-solution-panel" aria-label="Lời giải Cross">
+                <div class="cross-guide-heading">
+                  <div><span class="panel-kicker">TỰ GIẢI TRƯỚC</span><strong>So sánh lời giải ngắn nhất</strong></div>
+                  <button class="button button-soft button-small" id="toggleCrossGuide" type="button" aria-expanded="false" aria-controls="crossGuideResults">Hiện lời giải</button>
+                </div>
+                <p class="cross-guide-status" id="crossGuideStatus" aria-live="polite">Chọn màu Cross, giữ tâm màu đó ở D, tự giải trước rồi bấm “Hiện lời giải”.</p>
+                <div class="cross-solution-grid hidden" id="crossGuideResults"></div>
+              </section>
+              <section class="cross-practice-card timer-panel cross-timer-panel" id="crossTimerPanel" aria-label="Đồng hồ luyện Cross">
+                <div class="timer-panel-kicker"><span class="status-dot"></span> ĐỒNG HỒ CROSS</div>
+                <div class="timer-readout" id="crossTimerReadout" aria-live="off">0.00</div>
+                <p class="timer-status" id="crossTimerStatus" aria-live="polite">Giữ Space rồi thả để bắt đầu; bấm lại để dừng.</p>
+                <button class="timer-start-button" id="crossTimerStart" type="button">Bắt đầu Cross <span aria-hidden="true">↗</span></button>
+                <div class="timer-pending-actions hidden" id="crossPendingActions" aria-label="Lưu hoặc bỏ thời gian Cross">
+                  <button class="timer-save-solve" id="savePendingCrossTime" type="button">Lưu thời gian</button>
+                  <button class="timer-discard-solve" id="discardPendingCrossTime" type="button">Bỏ lượt</button>
+                </div>
+                <div class="cross-timer-stats"><span>ĐÃ LƯU <b id="crossSolveCount">0</b></span><span>TỐT NHẤT <b id="crossBestTime">—</b></span></div>
+                <div class="cross-timer-history-heading"><span>CÁC LẦN GẦN ĐÂY</span><button class="text-button timer-clear-history" id="clearCrossHistory" type="button">Xóa lịch sử</button></div>
+                <ol class="cross-timer-history" id="crossTimerHistory"><li class="timer-history-empty">Chưa có thời gian Cross nào được lưu.</li></ol>
+              </section>
+            </div>
+          </div>
+        </section>
+        <section class="zb-mode-view hidden" id="zbModeView" aria-label="Học và luyện ZB Method">
+          <div class="zb-heading">
+            <div>
+              <div class="eyebrow"><span class="eyebrow-line"></span> PHƯƠNG PHÁP ZB · TẦNG CUỐI MỘT LẦN</div>
+              <h3>Nhận diện case. Nối hai bước.</h3>
+              <p>ZBLL giải tầng cuối khi bốn cạnh tầng trên đã định hướng. ZBLS xử lý cặp F2L cuối và định hướng các cạnh ấy.</p>
+            </div>
+            <div class="zb-counts" aria-label="Số trường hợp">
+              <span><b>472</b> ZBLL</span><span><b>302</b> ZBLS</span><span><b>795</b> Full ZB*</span>
+            </div>
+          </div>
+          <div class="zb-count-note">* 795 tính 493 ZBLL (gồm 21 PLL) + 302 ZBLS. Bộ ZBLL ở đây tách PLL như SpeedCubeDB nên hiển thị 472 case.</div>
+
+          <div class="zb-set-tabs" role="tablist" aria-label="Chọn phần ZB">
+            <button class="zb-set-tab active" type="button" role="tab" aria-selected="true" data-zb-set="zbll"><b>ZBLL</b><small>472 case · xử lý tầng cuối</small></button>
+            <button class="zb-set-tab" type="button" role="tab" aria-selected="false" data-zb-set="zbls"><b>ZBLS</b><small>302 case · cặp F2L cuối + EO</small></button>
+            <button class="zb-set-tab" type="button" role="tab" aria-selected="false" data-zb-set="full"><b>Full ZB</b><small>Luyện nối ZBLS → ZBLL</small></button>
+          </div>
+
+          <div class="zb-workspace" id="zbStudyWorkspace">
+            <div class="zb-workspace-top">
+              <div class="zb-view-tabs" role="tablist" aria-label="Cách học ZB">
+                <button class="zb-view-tab active" type="button" role="tab" aria-selected="true" data-zb-view="learn">▦ Học case</button>
+                <button class="zb-view-tab" type="button" role="tab" aria-selected="false" data-zb-view="flashcards">▤ Flashcard</button>
+                <button class="zb-view-tab" type="button" role="tab" aria-selected="false" data-zb-view="quiz">✳ Kiểm tra</button>
+              </div>
+              <div class="zb-progress"><span id="zbProgressLabel">Đã thuộc</span><b id="zbProgressCount">0 / 472</b><i><span id="zbProgressFill"></span></i></div>
+            </div>
+
+            <section class="zb-learn-panel" id="zbLearnPanel" aria-label="Danh sách case ZB">
+              <div class="zb-toolbar">
+                <label class="zb-search"><span aria-hidden="true">⌕</span><input id="zbSearch" type="search" placeholder="Tìm mã case hoặc công thức..." autocomplete="off" aria-label="Tìm case ZB"></label>
+                <label class="zb-filter"><span id="zbFilterLabel">NHÓM ZBLL</span><select id="zbGroupFilter" aria-label="Lọc nhóm ZB"></select></label>
+                <span class="zb-results" id="zbResults">472 case</span>
+                <button class="button button-soft button-small" id="zbToggleFormulas" type="button">Ẩn công thức</button>
+              </div>
+              <p class="zb-image-help" id="zbImageHelp">Hình gồm mặt U và hàng trên của bốn mặt bên để phân biệt cả hướng lẫn vị trí các mảnh.</p>
+              <div class="zb-case-grid" id="zbCaseGrid"></div>
+              <div class="zb-empty hidden" id="zbEmpty">Không tìm thấy case phù hợp.</div>
+              <button class="button button-quiet zb-load-more hidden" id="zbLoadMore" type="button">Tải thêm case</button>
+            </section>
+
+            <section class="zb-flash-panel hidden" id="zbFlashPanel" aria-label="Flashcard ZB">
+              <div class="zb-flash-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> FLASHCARD ZB</div><h4>Nhìn hình, gọi tên case.</h4><p>Lật thẻ để xem mã case và công thức. Phím ← → để chuyển thẻ, Space để lật.</p></div><button class="button button-soft button-small" id="zbShuffleFlash" type="button">Xáo thẻ ⤨</button></div>
+              <div class="zb-flash-progress"><span id="zbFlashPosition">01 / 472</span><i><span id="zbFlashProgressFill"></span></i><span id="zbFlashRemaining">472 thẻ</span></div>
+              <button class="zb-flash-card" id="zbFlashCard" type="button" aria-pressed="false" aria-label="Lật flashcard ZB">
+                <span class="zb-flash-front"><span class="zb-flash-kicker" id="zbFlashSetLabel">ZBLL · HÌNH CASE</span><span class="zb-flash-diagram" id="zbFlashDiagram"></span><span class="zb-flash-prompt">Tự nhớ mã case và công thức trước khi lật.</span></span>
+                <span class="zb-flash-back"><span class="zb-flash-kicker">ĐÁP ÁN</span><b id="zbFlashCaseLabel">ZBLL T1-1</b><span class="zb-flash-group" id="zbFlashGroupLabel"></span><code id="zbFlashFormula"></code></span>
+              </button>
+              <div class="zb-flash-controls"><button class="button button-quiet button-small" id="zbFlashPrevious" type="button">← Trước</button><button class="button button-soft button-small" id="zbFlashMaster" type="button">+ Đã thuộc</button><button class="button button-primary button-small" id="zbFlashReveal" type="button">Lật thẻ ↻</button><button class="button button-quiet button-small" id="zbFlashNext" type="button">Tiếp →</button></div>
+            </section>
+
+            <section class="zb-quiz-panel hidden" id="zbQuizPanel" aria-label="Kiểm tra ZB">
+              <div class="zb-quiz-setup" id="zbQuizSetup">
+                <div><div class="eyebrow"><span class="eyebrow-line"></span> LUYỆN NHỚ ZB</div><h4>Kiểm tra phản xạ nhận diện.</h4><p>Case, thứ tự câu và vị trí đáp án được xáo trộn mỗi lượt.</p></div>
+                <div class="zb-quiz-settings"><label>KIỂM TRA<select id="zbQuizKind"><option value="formula">Nhớ công thức</option><option value="case">Nhận diện mã case</option></select></label><label>SỐ CÂU<select id="zbQuizCount"><option value="10">10 câu</option><option value="20" selected>20 câu</option><option value="all">Tất cả case đang lọc</option></select></label><button class="button button-primary" id="zbStartQuiz" type="button">Bắt đầu lượt mới →</button></div>
+              </div>
+              <div class="zb-quiz-run hidden" id="zbQuizRun">
+                <div class="zb-quiz-progress"><strong id="zbQuizPosition">Câu 1 / 20</strong><span>ĐÚNG <b id="zbQuizScore">0</b></span><button class="text-button" id="zbQuitQuiz" type="button">Kết thúc ×</button></div>
+                <div class="zb-quiz-meter"><i id="zbQuizMeter"></i></div>
+                <div class="zb-quiz-question"><div class="zb-quiz-diagram" id="zbQuizDiagram"></div><div><span class="zb-quiz-kicker" id="zbQuizSetLabel">ZBLL</span><h4 id="zbQuizPrompt">Chọn đáp án đúng.</h4><p id="zbQuizSubprompt">Nhìn cả mặt U và các cạnh bên.</p></div></div>
+                <div class="zb-quiz-options" id="zbQuizOptions"></div>
+                <div class="zb-quiz-feedback hidden" id="zbQuizFeedback" aria-live="polite"></div>
+                <div class="zb-quiz-next"><span id="zbQuizStatus">Chọn một đáp án.</span><button class="button button-primary button-small hidden" id="zbQuizNext" type="button">Câu tiếp →</button></div>
+              </div>
+              <div class="zb-quiz-summary hidden" id="zbQuizSummary"></div>
+            </section>
+          </div>
+
+          <section class="zb-full-panel hidden" id="zbFullPanel" aria-label="Luyện nối ZBLS và ZBLL">
+            <div class="zb-full-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> LUYỆN FULL ZB</div><h4>Giải cặp cuối, rồi giải tầng cuối.</h4><p>Một lượt tạo trạng thái có ba cặp F2L đã giải. Hình khối được dựng từ cặp ZBLS và ZBLL được chọn.</p></div><button class="button button-primary" id="zbNewFull" type="button">Tạo lượt Full ZB ⤨</button></div>
+            <div class="zb-full-case-labels"><span id="zbFullZblsLabel">ZBLS · —</span><span aria-hidden="true">→</span><span id="zbFullZbllLabel">ZBLL · —</span></div>
+            <div class="zb-full-layout">
+              <div class="zb-full-state"><div class="zb-full-state-head"><b>TRẠNG THÁI BẮT ĐẦU</b><span><button class="text-button" id="zbShowFullSetup" type="button">Hiện chuỗi setup</button> · <button class="text-button" id="zbCopyFullSetup" type="button">Sao chép</button></span></div><div class="zb-full-diagram" id="zbFullDiagram"></div><p>Áp dụng chuỗi setup lên khối đã giải để tạo trạng thái này; sau đó giải theo thứ tự ZBLS → ZBLL.</p><code class="hidden" id="zbFullSetup"></code></div>
+              <div class="zb-full-steps">
+                <article class="zb-full-step active" id="zbFullStep1"><span class="zb-step-number">01</span><div><b>Bước 1 · ZBLS</b><small>Giải cặp F2L cuối và định hướng bốn cạnh tầng trên.</small><code class="hidden" id="zbFullZblsFormula"></code><div class="zb-step-actions"><button class="button button-soft button-small" id="zbRevealZbls" type="button">Hiện công thức ZBLS</button><button class="button button-quiet button-small" id="zbContinueFull" type="button" disabled>Đã giải · sang ZBLL →</button></div></div></article>
+                <article class="zb-full-step hidden" id="zbFullStep2"><span class="zb-step-number">02</span><div><b>Bước 2 · ZBLL</b><small>Nhận diện case mới sau ZBLS, rồi giải trọn tầng cuối.</small><div class="zb-full-zbll-diagram" id="zbFullZbllDiagram"></div><code class="hidden" id="zbFullZbllFormula"></code><button class="button button-soft button-small" id="zbRevealZbll" type="button">Hiện công thức ZBLL</button></div></article>
+              </div>
+            </div>
+          </section>
         </section>
         <dialog class="timer-history-dialog" id="timerHistoryDialog" aria-labelledby="timerHistoryTitle">
           <div class="timer-history-dialog-heading">
@@ -298,10 +444,10 @@
 
   <footer class="footer page-width" id="sources">
     <div class="footer-brand"><span class="brand-cube footer-cube" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span>cube<span>recall</span></span></div>
-    <div class="footer-copy">Hình minh họa và công thức tham khảo từ
+    <div class="footer-copy">OLL/PLL tham khảo từ
       <a href="https://rubikonline.vn/57-cong-thuc-oll-tao-mat-vang-cfop" target="_blank" rel="noreferrer">bài OLL của RubikOnline.vn</a> và
       <a href="https://rubikonline.vn/21-cong-thuc-pll-hoan-vi-tang-cuoi-cung-cfop" target="_blank" rel="noreferrer">bài PLL của RubikOnline.vn</a>.
-      Hình ảnh được tải trực tiếp từ máy chủ của nguồn.
+      Dữ liệu ZBLL/ZBLS tham khảo từ <a href="https://github.com/kraklo/zb-trainer" target="_blank" rel="noreferrer">ZB Trainer</a>; hình case được CubeRecall dựng từ trạng thái cube.
     </div>
     <a class="back-top" href="#" aria-label="Lên đầu trang">↑</a>
   </footer>
